@@ -57,6 +57,17 @@ export async function handleWebhook(request: Request): Promise<Response> {
         }),
       })
     }
+    // /help explains what the app does and how to open it.
+    if (message.text?.startsWith('/help')) {
+      await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: message.chat.id,
+          text: 'Denotika — murabbiylar uchun to‘lov va eslatmalar boshqaruvi.\n\n/start — ilovani ochish\n/help — yordam\n\nIlova ichida: o‘quvchilar, to‘lovlar, qarzdorlar, yig‘imlar va eslatmalar.',
+        }),
+      })
+    }
     return new Response(JSON.stringify({ ok: true }), { headers })
   } catch (error) {
     return errorResponse(error, headers, requestId)
