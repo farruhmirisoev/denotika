@@ -103,7 +103,15 @@ export async function createPlan(ctx: Ctx): Promise<Response> {
   return json({ ok: true }, ctx, 201)
 }
 export async function listGroups(ctx: Ctx): Promise<Response> {
-  return page(ctx, 'groups', coachId(ctx), q => q.is('archived_at', null))
+  const { limit, cursor } = pageParams(ctx.url)
+  const { db } = await authed(ctx)
+  let q: Query = db.from('groups').select('*, group_members(count)').eq('coach_id', coachId(ctx)).is('archived_at', null)
+  if (cursor) q = q.gt('id', cursor)
+  const { data, error } = await q.order('id', { ascending: true }).limit(limit)
+  if (error) dbError(error)
+  const rows = ((data ?? []) as (Row & { group_members?: { count: number }[] })[]).map(({ group_members, ...rest }) => ({ ...rest, student_count: group_members?.[0]?.count ?? 0 }))
+  const next = rows.length === limit ? String(rows[rows.length - 1].id) : null
+  return json({ data: rows, next_cursor: next }, ctx)
 }
 export async function createGroup(ctx: Ctx): Promise<Response> {
   const data = groupInput.parse(await readJson(ctx.request))
@@ -114,6 +122,12 @@ export async function createGroup(ctx: Ctx): Promise<Response> {
 }
 export async function getGroup(ctx: Ctx, id: string): Promise<Response> {
   return one(ctx, 'groups', coachId(ctx), id)
+}
+export async function groupMembers(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  const { data, error } = await db.from('group_members').select('student_id').eq('coach_id', coachId(ctx)).eq('group_id', id)
+  if (error) dbError(error)
+  return json({ data: ((data ?? []) as { student_id: string }[]).map(row => row.student_id) }, ctx)
 }
 export async function patchGroup(ctx: Ctx, id: string): Promise<Response> {
   const data = groupInput.partial().parse(await readJson(ctx.request))

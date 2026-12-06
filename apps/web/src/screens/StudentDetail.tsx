@@ -5,9 +5,9 @@ import type { Charge, Payment, Student } from '@denotika/contracts'
 import { parseSom, formatSom, reversalInput, validateAllocations } from '@denotika/contracts'
 import { api, idemKey, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Money, Row, Screen, Select, SectionTitle } from '../ui.tsx'
+import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Money, Row, Screen, Select, SectionTitle, Sheet } from '../ui.tsx'
 import { formatDateDisplay } from '../lib/format.ts'
-import { haptic, useBackButton } from '../lib/telegram.ts'
+import { haptic, openTelegramLink, useBackButton } from '../lib/telegram.ts'
 
 // Quick-pay allocates a som amount to one or more open charges. Allocation is
 // validated client-side (no overpayment) then re-validated authoritatively by
@@ -22,6 +22,8 @@ export function StudentDetail() {
   const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [method, setMethod] = useState<'cash' | 'card_transfer'>('cash')
   const [error, setError] = useState('')
+  const [inviteLink, setInviteLink] = useState('')
+  const [copied, setCopied] = useState(false)
 
   const student = useQuery({ queryKey: ['student', coachId, id], queryFn: () => api<{ data: Student }>('GET', `/students/${id}`) })
   const charges = useQuery({ queryKey: ['charges', coachId, id], queryFn: () => api<Page<Charge>>('GET', `/charges?student_id=${id}`) })
@@ -59,6 +61,20 @@ export function StudentDetail() {
     onError: e => { setError(message(e)); haptic('error') },
   })
 
+  const invite = useMutation({
+    mutationFn: () => api<{ link: string }>('POST', '/invites', {
+      student_id: id, role: 'parent', expected_phone: student.data?.data?.parent_phone,
+    }, idemKey()),
+    onSuccess: result => { haptic('success'); setCopied(false); setInviteLink(result.link) },
+    onError: e => { setError(message(e)); haptic('error') },
+  })
+
+  const copyLink = () => {
+    void navigator.clipboard.writeText(inviteLink)
+      .then(() => { setCopied(true); haptic('success') })
+      .catch(() => haptic('error'))
+  }
+
   if (student.isPending || charges.isPending) return <Loading />
   if (student.isError) return <Screen title="Xatolik"><ErrorState message={(student.error as Error).message} /></Screen>
   const data = student.data?.data
@@ -71,6 +87,16 @@ export function StudentDetail() {
         <Row label="Keyingi to‘lov" value={data?.next_due ? formatDateDisplay(data.next_due) : '—'} />
         <p className="mt-1 text-xs text-hint">Ota-ona: {data?.parent_name || '—'} · {data?.parent_phone}</p>
       </Card>
+
+      <section>
+        <SectionTitle>Ota-ona ulanishi</SectionTitle>
+        <Card className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-sm text-hint">{data?.connection_status === 'linked' ? 'Ota-ona bot orqali ulangan — hisobni ko‘ra oladi.' : 'Ota-ona hali ulanmagan — eslatmalar bormaydi.'}</p>
+          {data?.connection_status === 'linked'
+            ? <Chip tone="success">Ulangan</Chip>
+            : <Button variant="ghost" loading={invite.isPending} onClick={() => invite.mutate()}>Ulash</Button>}
+        </Card>
+      </section>
 
       <section>
         <SectionTitle>To‘lov qabul qilish</SectionTitle>
@@ -117,6 +143,15 @@ export function StudentDetail() {
           </div>
         )}
       </section>
+
+      <Sheet open={!!inviteLink} onClose={() => setInviteLink('')} title="Ulash havolasi">
+        <p className="text-sm text-hint">Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.</p>
+        <Card className="mt-3 break-all p-3 text-xs text-hint">{inviteLink}</Card>
+        <div className="mt-3 flex gap-2">
+          <Button full variant="ghost" onClick={copyLink}>{copied ? 'Nusxalandi' : 'Nusxalash'}</Button>
+          <Button full onClick={() => openTelegramLink(inviteLink)}>Telegramda ochish</Button>
+        </div>
+      </Sheet>
     </Screen>
   )
 }

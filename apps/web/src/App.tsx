@@ -13,7 +13,11 @@ import { Students } from './screens/Students.tsx'
 import { StudentDetail } from './screens/StudentDetail.tsx'
 import { Collections } from './screens/Collections.tsx'
 import { Reminders } from './screens/Reminders.tsx'
+import { Plans } from './screens/Plans.tsx'
+import { Groups } from './screens/Groups.tsx'
+import { GroupDetail } from './screens/GroupDetail.tsx'
 import { ParentView } from './screens/Parent.tsx'
+import { useRealtimeSync } from './lib/realtime.ts'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: 1 } },
@@ -47,6 +51,7 @@ const tabs = [
 function CoachShell() {
   const navigate = useNavigate()
   useBackButton(() => navigate(-1))
+  useRealtimeSync(true)
   return (
     <>
       <Outlet />
@@ -117,6 +122,9 @@ function Root() {
           <Route path="students/:id" element={<StudentDetail />} />
           <Route path="collections" element={<Collections />} />
           <Route path="reminders" element={<Reminders />} />
+          <Route path="plans" element={<Plans />} />
+          <Route path="groups" element={<Groups />} />
+          <Route path="groups/:id" element={<GroupDetail />} />
         </Route>
         <Route path="*" element={<Navigate to="/app" replace />} />
       </Routes>

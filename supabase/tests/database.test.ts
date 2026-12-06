@@ -71,6 +71,14 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     await db.query('select public.replace_group_members($1,$2,$3)', [ids.coach, group, [ids.student, ids.student]])
     expect((await scalar('select count(*)::int as n from public.group_members'))!.n).toBe(1)
   })
+  it('scopes group member reads to the owning coach', async () => {
+    const group = (await scalar('select id from public.groups where name=$1', ['Morning']))!.id
+    await asActor()
+    expect((await db.query('select student_id from public.group_members where coach_id=$1 and group_id=$2', [ids.coach, group])).rows).toEqual([{ student_id: ids.student }])
+    await asActor(ids.parent, ids.parentSession)
+    expect((await db.query('select student_id from public.group_members where coach_id=$1 and group_id=$2', [ids.coach, group])).rows).toEqual([])
+    await asActor()
+  })
   it('allows parents only their children and denies mutations', async () => {
     await asActor(ids.parent, ids.parentSession)
     expect((await db.query('select id from public.students')).rows).toEqual([{ id: ids.student }])

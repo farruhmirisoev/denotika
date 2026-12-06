@@ -32,6 +32,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'GET', pattern: ['groups'], handler: ctx => coach.listGroups(ctx) },
   { method: 'POST', pattern: ['groups'], handler: ctx => coach.createGroup(ctx) },
   { method: 'GET', pattern: ['groups', ':id'], handler: (ctx, p) => coach.getGroup(ctx, p.id) },
+  { method: 'GET', pattern: ['groups', ':id', 'members'], handler: (ctx, p) => coach.groupMembers(ctx, p.id) },
   { method: 'PATCH', pattern: ['groups', ':id'], handler: (ctx, p) => coach.patchGroup(ctx, p.id) },
   { method: 'PUT', pattern: ['groups', ':id', 'members'], handler: (ctx, p) => coach.replaceGroupMembers(ctx, p.id) },
   { method: 'POST', pattern: ['groups', ':id', 'archive'], handler: (ctx, p) => coach.archiveGroup(ctx, p.id) },

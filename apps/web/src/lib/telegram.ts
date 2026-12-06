@@ -70,6 +70,12 @@ export function openBotChat(): void {
   if (botUsername) webapp?.openTelegramLink(`https://t.me/${botUsername}`)
 }
 
+// Open any t.me deep link (e.g. a parent invitation) inside Telegram.
+export function openTelegramLink(url: string): void {
+  if (webapp) webapp.openTelegramLink(url)
+  else window.open(url, '_blank', 'noopener')
+}
+
 export function ready(): void {
   webapp?.ready()
   webapp?.expand()

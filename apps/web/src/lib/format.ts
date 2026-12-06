@@ -13,3 +13,11 @@ export function formatDateDisplay(value: string): string {
   const parsed = parseISODate(value)
   return parsed ? `${parsed.d} ${MONTHS_SHORT[parsed.m]} ${parsed.y}` : value
 }
+
+// Minor units -> plain som string for editable inputs (parseSom accepts dots).
+export function somInputValue(minor: string): string {
+  const amount = BigInt(minor)
+  const whole = amount / 100n
+  const fraction = amount % 100n
+  return fraction ? `${whole}.${String(fraction).padStart(2, '0')}` : String(whole)
+}

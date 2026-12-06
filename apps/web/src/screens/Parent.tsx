@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Charge, Payment, Student } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
+import { useRealtimeSync } from '../lib/realtime.ts'
 import { Card, Chip, Empty, ErrorState, Loading, Money, Row, Screen } from '../ui.tsx'
 
 // Read-only view for a linked parent or student. RLS scopes every query to the
 // caller's verified child relationships, so no coach context is sent.
 export function ParentView() {
+  useRealtimeSync(true)
   const children = useQuery({ queryKey: ['parent-children'], queryFn: () => api<{ data: Student[] }>('GET', '/parent/me') })
   const [selected, setSelected] = useState<string>('')
   const active = selected || (children.data?.data[0]?.id ?? '')
