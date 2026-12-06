@@ -12,8 +12,11 @@ APP_PEPPER="${APP_PEPPER:-$(openssl rand -base64 32)}"
 TELEGRAM_WEBHOOK_SECRET="${TELEGRAM_WEBHOOK_SECRET:-$(openssl rand -hex 32)}"
 REMINDER_WORKER_SECRET="${REMINDER_WORKER_SECRET:-$(openssl rand -hex 32)}"
 if [ -z "${APP_SIGNING_JWK:-}" ]; then
-  K=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
-  APP_SIGNING_JWK="{\"kty\":\"oct\",\"k\":\"$K\",\"alg\":\"HS256\"}"
+  # ES256 private JWK, minimal fields (jose rejects key_ops/use on import).
+  # The matching PUBLIC key must also be imported into Supabase JWT signing keys
+  # so PostgREST trusts the minted actor JWTs:
+  #   POST /v1/projects/<ref>/config/auth/signing-keys  {algorithm:"ES256",private_jwk:<jwk>}
+  APP_SIGNING_JWK=$(supabase gen signing-key --algorithm ES256 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(JSON.stringify({kty:j.kty,kid:j.kid,alg:j.alg,crv:j.crv,x:j.x,y:j.y,d:j.d}))})")
 fi
 
 KEYS=$(supabase projects api-keys list --project-ref "$REF" -o json)
