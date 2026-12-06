@@ -31,7 +31,7 @@ export function corsHeaders(request: Request): Headers {
   const allowed = (Deno.env.get('APP_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean)
   if (origin && !allowed.includes(origin)) throw new ApiError('ORIGIN_DENIED', 403)
   if (origin) headers.set('Access-Control-Allow-Origin', origin)
-  headers.set('Access-Control-Allow-Headers', 'content-type, apikey, x-telegram-init-data, x-app-session, idempotency-key')
+  headers.set('Access-Control-Allow-Headers', 'content-type, apikey, x-telegram-init-data, x-app-session, x-coach-id, idempotency-key')
   headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS')
   return headers
 }
