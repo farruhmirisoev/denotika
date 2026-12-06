@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.0",
+    "jose": "npm:jose@6.3.0",
+    "zod": "npm:zod@4.6.7",
+    "@denotika/contracts": "../../packages/contracts/src/index.ts"
+  },
+  "compilerOptions": { "strict": true, "lib": ["deno.ns", "dom", "dom.iterable", "esnext"] },
+  "nodeModulesDir": "auto",
+  "fmt": { "singleQuote": true, "semiColons": false }
+}

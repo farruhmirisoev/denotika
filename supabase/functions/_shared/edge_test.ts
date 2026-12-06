@@ -1,0 +1,53 @@
+import { strict as assert } from 'node:assert'
+import { readJson, corsHeaders, pageParams } from './http.ts'
+import { handleApi } from '../api/index.ts'
+import { handleWebhook } from '../telegram-webhook/index.ts'
+import { handleWorker } from '../reminder-worker/index.ts'
+Deno.env.set('TELEGRAM_BOT_TOKEN', 'synthetic-test-token')
+Deno.env.set('TELEGRAM_WEBHOOK_SECRET', 'synthetic-webhook-secret')
+Deno.env.set('REMINDER_WORKER_SECRET', 'synthetic-worker-secret')
+Deno.env.set('APP_ORIGINS', 'https://app.example')
+Deno.test('API rejects missing or forged Telegram authentication before database access', async () => {
+  for (const raw of ['', 'hash=' + 'a'.repeat(64) + '&auth_date=1']) {
+    const response = await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': raw } }))
+    assert.equal(response.status, 401)
+  }
+})
+Deno.test('webhook and worker reject missing and incorrect secrets', async () => {
+  assert.equal((await handleWebhook(new Request('https://example/webhook', { method: 'POST' }))).status, 401)
+  assert.equal((await handleWorker(new Request('https://example/worker', { method: 'POST', headers: { 'x-worker-secret': 'wrong' } }))).status, 401)
+})
+Deno.test('rejects contact identity substitution before accessing database', async () => {
+  const response = await handleWebhook(new Request('https://example/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'synthetic-webhook-secret' }, body: JSON.stringify({ update_id: 1, message: { from: { id: 123, first_name: 'User' }, chat: { id: 123, type: 'private' }, contact: { user_id: 999, phone_number: '998901234567' } } }) }))
+  assert.equal(response.status, 400)
+})
+Deno.test('bounded JSON, exact CORS and pagination validation', async () => {
+  assert.deepEqual(await readJson(new Request('https://example', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"ok":true}' })), { ok: true })
+  await assert.rejects(readJson(new Request('https://example', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'a'.repeat(32769) })), /BODY_TOO_LARGE/)
+  assert.throws(() => corsHeaders(new Request('https://example', { headers: { origin: 'https://evil.example' } })), /ORIGIN_DENIED/)
+  assert.throws(() => pageParams(new URL('https://example?limit=1000')), /INVALID_LIMIT/)
+})
+
+async function signInitData(fields: Record<string, string>, token: string): Promise<string> {
+  const enc = new TextEncoder()
+  const check = Object.keys(fields).sort().map(k => `${k}=${fields[k]}`).join('\n')
+  const hmac = async (key: BufferSource, data: string) => {
+    const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    return new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(data)))
+  }
+  const secret = await hmac(enc.encode('WebAppData'), token)
+  const hash = Array.from(await hmac(secret, check), b => b.toString(16).padStart(2, '0')).join('')
+  return new URLSearchParams({ ...fields, hash }).toString()
+}
+Deno.test('accepts a correctly signed initData and rejects expired/future auth_date', async () => {
+  const token = 'synthetic-test-token'
+  const user = JSON.stringify({ id: 777, first_name: 'Coach' })
+  const now = Math.floor(Date.now() / 1000)
+  const valid = await signInitData({ user, auth_date: String(now) }, token)
+  // Passes Telegram auth, then fails only because no database is configured here (503, not 401).
+  assert.equal((await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': valid } }))).status, 503)
+  const expired = await signInitData({ user, auth_date: String(now - 7200) }, token)
+  assert.equal((await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': expired } }))).status, 401)
+  const future = await signInitData({ user, auth_date: String(now + 600) }, token)
+  assert.equal((await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': future } }))).status, 401)
+})

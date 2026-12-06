@@ -1,0 +1,52 @@
+import { adminDb, rpc } from '../_shared/database.ts'
+import { ApiError, env, errorResponse, readJson } from '../_shared/http.ts'
+import { equalSecret, hashSecret, verifyOwnContact } from '../_shared/security.ts'
+
+type Update = {
+  update_id?: number
+  message?: {
+    message_id?: number
+    from?: { id?: number; first_name?: string }
+    chat?: { id?: number; type?: string }
+    contact?: { user_id?: number; phone_number?: string }
+    text?: string
+  }
+}
+
+export async function handleWebhook(request: Request): Promise<Response> {
+  const requestId = crypto.randomUUID()
+  const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+  try {
+    if (request.method !== 'POST') throw new ApiError('METHOD_NOT_ALLOWED', 405)
+    const presented = request.headers.get('x-telegram-bot-api-secret-token') ?? ''
+    if (!presented || !equalSecret(presented, env('TELEGRAM_WEBHOOK_SECRET'))) throw new ApiError('INVALID_WEBHOOK_SECRET', 401)
+    const update = await readJson(request) as Update
+    if (!Number.isSafeInteger(update.update_id)) throw new ApiError('INVALID_UPDATE')
+    const message = update.message
+    // Acknowledge channel posts and edits without a private-chat identity.
+    if (!message?.from?.id || !message.chat?.id) return new Response(JSON.stringify({ ok: true, ignored: true }), { headers })
+    let phone: string | null = null
+    if (message.contact) {
+      const verified = verifyOwnContact(message)
+      if (!verified || verified.telegramId !== message.from.id) throw new ApiError('INVALID_CONTACT', 400)
+      phone = verified.phone
+    }
+    let inviteHash: string | null = null
+    const start = message.text?.match(/^\/start\s+([A-Za-z0-9_-]{16,128})$/)
+    if (start) inviteHash = await hashSecret(start[1], env('APP_PEPPER'), 'invite')
+    await rpc(adminDb(), 'apply_telegram_update', {
+      p_update: update.update_id,
+      p_telegram: message.from.id,
+      p_name: message.from.first_name ?? 'Foydalanuvchi',
+      p_chat: message.chat.id,
+      p_phone: phone,
+      p_can_message: message.chat.type === 'private',
+      p_invite_hash: inviteHash,
+    })
+    return new Response(JSON.stringify({ ok: true }), { headers })
+  } catch (error) {
+    return errorResponse(error, headers, requestId)
+  }
+}
+
+if (import.meta.main) Deno.serve(handleWebhook)

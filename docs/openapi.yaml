@@ -1,0 +1,162 @@
+openapi: 3.1.0
+info:
+  title: Denotika API
+  version: 1.0.0
+  description: >
+    Telegram Mini App backend for sports coaches. Every request must carry the raw
+    Telegram initData in `x-telegram-init-data` (HMAC-validated server-side). Authenticated
+    calls add `x-app-session` (opaque in-memory token); coach-scoped calls add `x-coach-id`.
+    Mutations accept `idempotency-key` for safe retries. Money is integer minor units (tiyin)
+    serialized as decimal strings.
+servers:
+  - url: https://YOUR-PROJECT.supabase.co/functions/v1
+security:
+  - telegramInitData: []
+components:
+  securitySchemes:
+    telegramInitData:
+      type: apiKey
+      in: header
+      name: x-telegram-init-data
+    appSession:
+      type: apiKey
+      in: header
+      name: x-app-session
+    coachContext:
+      type: apiKey
+      in: header
+      name: x-coach-id
+  parameters:
+    limit: { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+    cursor: { name: cursor, in: query, schema: { type: string } }
+  schemas:
+    Money: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+    Error:
+      type: object
+      required: [error, request_id]
+      properties:
+        error: { type: object, properties: { code: { type: string }, message: { type: string } } }
+        request_id: { type: string }
+    Session:
+      type: object
+      properties:
+        token: { type: string }
+        status: { type: string, enum: [active, contact_required, otp_required] }
+        user_id: { type: string }
+        session_id: { type: string }
+        first_name: { type: string }
+        contexts: { type: array, items: { $ref: '#/components/schemas/Coach' } }
+    Coach:
+      type: object
+      properties:
+        id: { type: string }
+        full_name: { type: string }
+        city: { type: string }
+        sport: { type: string }
+        timezone: { type: string }
+        monthly_price_minor: { $ref: '#/components/schemas/Money' }
+    Student:
+      type: object
+      properties:
+        id: { type: string }
+        full_name: { type: string }
+        parent_phone: { type: string }
+        balance_minor: { type: string }
+        overdue_minor: { type: string }
+        next_due: { type: [string, 'null'] }
+    Charge:
+      type: object
+      properties:
+        id: { type: string }
+        student_id: { type: string }
+        title: { type: string }
+        amount_minor: { type: string }
+        balance_minor: { type: string }
+        due_date: { type: string }
+        kind: { type: string, enum: [subscription, collection] }
+    Payment:
+      type: object
+      properties:
+        id: { type: string }
+        student_id: { type: string }
+        amount_minor: { type: string }
+        method: { type: string, enum: [cash, card_transfer] }
+        received_at: { type: string }
+        reversed_at: { type: [string, 'null'] }
+    PaymentInput:
+      type: object
+      required: [method, allocations]
+      properties:
+        method: { type: string, enum: [cash, card_transfer] }
+        allocations:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [charge_id, amount_minor]
+            properties:
+              charge_id: { type: string }
+              amount_minor: { $ref: '#/components/schemas/Money' }
+paths:
+  /auth/session:
+    post:
+      summary: Bootstrap an app session from initData (optionally redeeming an invite start_param)
+      responses: { '200': { description: Session }, '401': { description: Invalid initData } }
+  /auth/otp/request:
+    post:
+      summary: Request a 6-digit verification code for the caller's own contact
+      responses: { '200': { description: challenge issued }, '429': { description: Rate limited } }
+  /auth/otp/verify:
+    post:
+      summary: Verify the code and activate the session
+      responses: { '200': { description: Session } }
+  /profile:
+    get: { summary: Coach profile, responses: { '200': { description: Coach } } }
+    patch: { summary: Create/update coach profile (first run creates the coach context) }
+  /dashboard:
+    get:
+      summary: Monthly collection summary (collected/expected/debt/arrears/counts)
+      parameters: [{ name: month, in: query, schema: { type: string } }]
+  /dashboard/debtors:
+    get: { summary: Students with overdue balances, parameters: [ { $ref: '#/components/parameters/limit' } ] }
+  /students:
+    get: { summary: List students }
+    post: { summary: Create student (optionally starting a subscription) }
+  /students/{id}:
+    get: { summary: Student detail }
+    patch: { summary: Update student contact fields }
+  /charges:
+    get:
+      summary: Charge balances, optionally filtered by student
+      parameters: [{ name: student_id, in: query, schema: { type: string } }]
+  /payments:
+    get: { summary: List payments }
+    post:
+      summary: Record a payment allocating to one or more charges (rejects overpayment)
+      requestBody:
+        content: { application/json: { schema: { $ref: '#/components/schemas/PaymentInput' } } }
+      responses: { '201': { description: Payment + authoritative balances } }
+  /payments/{id}/reversal:
+    post: { summary: Reverse a payment, retaining history }
+  /collections:
+    get: { summary: List collections }
+    post: { summary: Create a tournament/exam collection (locks a charge per audience member) }
+  /collections/{id}/reminders:
+    post: { summary: Queue reminders for all unpaid collection members }
+  /reminder-rules:
+    get: { summary: List automated reminder rules }
+    post: { summary: Create a reminder rule }
+  /reminder-history:
+    get: { summary: Reminder delivery history }
+  /reminder-history/{id}/resolve:
+    post: { summary: Retry or dismiss a failed reminder }
+  /invites:
+    post: { summary: Create a parent/student invitation link }
+  /parent/me:
+    get: { summary: Read-only list of the caller's linked children }
+  /me/students/{id}/charges:
+    get: { summary: Read-only charges for a linked child }
+  /me/students/{id}/payments:
+    get: { summary: Read-only payments for a linked child }
+  /realtime/token:
+    post: { summary: Mint a short-lived private Realtime broadcast token }

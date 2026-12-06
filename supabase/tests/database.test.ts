@@ -1,0 +1,140 @@
+import { PGlite } from '@electric-sql/pglite'
+import { readFile, readdir } from 'node:fs/promises'
+import { beforeAll, afterAll, describe, expect, it } from 'vitest'
+let db: PGlite
+const ids = { user: '10000000-0000-4000-8000-000000000001', other: '10000000-0000-4000-8000-000000000002', parent: '10000000-0000-4000-8000-000000000003', coach: '20000000-0000-4000-8000-000000000001', otherCoach: '20000000-0000-4000-8000-000000000002', student: '30000000-0000-4000-8000-000000000001', otherStudent: '30000000-0000-4000-8000-000000000002', charge: '40000000-0000-4000-8000-000000000001', session: '50000000-0000-4000-8000-000000000001', parentSession: '50000000-0000-4000-8000-000000000003' }
+async function asActor(user = ids.user, session = ids.session, capability = 'api') {
+  await db.exec('reset role')
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: user, session_id: session, capability })])
+  await db.exec('set role authenticated')
+}
+async function scalar(sql: string, params: unknown[] = []) { return (await db.query<Record<string, unknown>>(sql, params)).rows[0] }
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb, '{}'::jsonb) $$;
+    grant usage on schema auth to authenticated; grant execute on all functions in schema auth to authenticated;`)
+  for (const file of (await readdir('supabase/migrations')).sort().filter(file => !file.includes('realtime_cron'))) {
+    const sql = await readFile(`supabase/migrations/${file}`, 'utf8')
+    if (sql.trim()) await db.exec(sql)
+  }
+})
+afterAll(async () => { await db?.close() })
+describe('PostgreSQL ledger and tenant isolation', () => {
+  it('creates a real schema with RLS and private sessions', async () => {
+    expect((await scalar("select to_regclass('public.students')::text as name"))?.name).toBe('students')
+    expect((await scalar("select relrowsecurity from pg_class where oid='public.students'::regclass"))?.relrowsecurity).toBe(true)
+  })
+  it('sets up two isolated coaches and an explicitly linked parent', async () => {
+    await db.exec(`insert into public.app_users(id,telegram_id,first_name,verified_at) values ('${ids.user}',111,'Coach',now()),('${ids.other}',222,'Other',now()),('${ids.parent}',333,'Parent',now());
+      insert into public.coaches(id,owner_id,full_name,city,sport,monthly_price_minor) values ('${ids.coach}','${ids.user}','Coach','Tashkent','Boxing',50000),('${ids.otherCoach}','${ids.other}','Other','Tashkent','Boxing',50000);
+      insert into public.coach_memberships(coach_id,user_id) values ('${ids.coach}','${ids.user}'),('${ids.otherCoach}','${ids.other}');
+      insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values ('${ids.session}','${ids.user}','a','a',now()+interval '1 hour',true),('${ids.parentSession}','${ids.parent}','p','p',now()+interval '1 hour',true);
+      insert into public.students(id,coach_id,full_name,parent_phone) values ('${ids.student}','${ids.coach}','Ali','+998901111111'),('${ids.otherStudent}','${ids.otherCoach}','Vali','+998902222222');
+      insert into public.student_access(coach_id,student_id,user_id,role) values ('${ids.coach}','${ids.student}','${ids.parent}','parent');
+      insert into public.charges(id,coach_id,student_id,kind,title,amount_minor,due_date) values ('${ids.charge}','${ids.coach}','${ids.student}','subscription','December',50000,current_date-1);`)
+    await asActor()
+    expect((await db.query('select id from public.students')).rows).toEqual([{ id: ids.student }])
+  })
+  it('records partial payments once and rejects key reuse with changed payload', async () => {
+    const args = [ids.coach, 'payment-key-0001', { method: 'cash', allocations: [{ charge_id: ids.charge, amount_minor: '20000' }] }]
+    const first = await scalar('select public.record_payment($1,$2,$3::jsonb) as result', args)
+    expect(await scalar('select public.record_payment($1,$2,$3::jsonb) as result', args)).toEqual(first)
+    expect((await scalar('select balance_minor from public.charge_balances where id=$1', [ids.charge]))?.balance_minor).toBe('30000')
+    await expect(db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'payment-key-0001', { ...args[2] as object, method: 'card_transfer' }])).rejects.toThrow('IDEMPOTENCY_CONFLICT')
+  })
+  it('rejects overpayment, cross-tenant mutations and direct ledger inserts', async () => {
+    await expect(db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'overpay-key-0001', { method: 'cash', allocations: [{ charge_id: ids.charge, amount_minor: '30001' }] }])).rejects.toThrow('OVERPAYMENT')
+    await expect(db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.otherCoach, 'foreign-key-0001', { method: 'cash', allocations: [{ charge_id: ids.charge, amount_minor: '1' }] }])).rejects.toThrow('FORBIDDEN')
+    await expect(db.exec("insert into public.payments(coach_id,student_id,amount_minor,method,actor_id) values ('"+ids.coach+"','"+ids.student+"',1,'cash','"+ids.user+"')")).rejects.toThrow()
+  })
+  it('reverses payments without deleting the ledger', async () => {
+    const payment = (await scalar('select id from public.payments limit 1'))!.id
+    await scalar('select public.reverse_payment($1,$2,$3,$4) as result', [ids.coach, payment, 'reverse-key-0001', 'Wrong student'])
+    expect((await scalar('select balance_minor from public.charge_balances where id=$1', [ids.charge]))?.balance_minor).toBe('50000')
+    expect((await scalar('select count(*)::int as count from public.payments'))?.count).toBe(1)
+  })
+  it('snapshots event audiences and enqueues notifications only once', async () => {
+    const data = { title: 'Toshkent kubogi', kind: 'tournament', amount_minor: '10000', due_date: '2026-12-20', audience: { type: 'all' } }
+    const first = (await scalar('select public.create_collection($1,$2,$3::jsonb) as result', [ids.coach, 'collection-key-0001', data]))!.result as { id: string; student_count: number }
+    expect(first.student_count).toBe(1)
+    expect((await scalar('select public.create_collection($1,$2,$3::jsonb) as result', [ids.coach, 'collection-key-0001', data]))!.result).toEqual(first)
+    expect((await scalar('select count(*)::int as count from public.collection_members where collection_id=$1', [first.id]))!.count).toBe(1)
+    expect((await scalar('select count(*)::int as count from public.reminder_logs'))!.count).toBe(1)
+    await expect(db.query('select public.create_collection($1,$2,$3::jsonb)', [ids.coach, 'bad-collection-key', { ...data, audience: { type: 'selected', student_ids: [ids.otherStudent] } }])).rejects.toThrow('FORBIDDEN')
+  })
+  it('rejects foreign group members before replacing the audience', async () => {
+    const group = (await scalar('insert into public.groups(coach_id,name) values($1,$2) returning id', [ids.coach, 'Morning']))!.id
+    await expect(db.query('select public.replace_group_members($1,$2,$3)', [ids.coach, group, [ids.otherStudent]])).rejects.toThrow('FORBIDDEN')
+    await db.query('select public.replace_group_members($1,$2,$3)', [ids.coach, group, [ids.student, ids.student]])
+    expect((await scalar('select count(*)::int as n from public.group_members'))!.n).toBe(1)
+  })
+  it('allows parents only their children and denies mutations', async () => {
+    await asActor(ids.parent, ids.parentSession)
+    expect((await db.query('select id from public.students')).rows).toEqual([{ id: ids.student }])
+    await expect(db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'parent-key-0001', { method: 'cash', allocations: [{ charge_id: ids.charge, amount_minor: '1' }] }])).rejects.toThrow('FORBIDDEN')
+  })
+  it('consumes OTP once and persists failed attempt counters', async () => {
+    await db.exec('reset role')
+    const boot = (await scalar('select public.bootstrap_session($1,$2,$3,$4,$5) as result', [444, 'New coach', 'new-hash', 'init-hash', Math.floor(Date.now()/1000)]))!.result as { session_id: string }
+    await scalar('select public.apply_telegram_update($1,$2,$3,$4,$5,$6,$7) as result', [100, 444, 'New coach', 444, '+998904444444', true, null])
+    const challenge = '60000000-0000-4000-8000-000000000001'
+    await scalar('select public.issue_otp($1,$2,$3,$4,$5) as result', [boot.session_id, challenge, '+998904444444', 'correct-hash', 'test-ip'])
+    expect((await scalar('select public.verify_otp($1,$2,$3) as result', [boot.session_id, challenge, 'wrong-hash']))!.result).toMatchObject({ ok: false })
+    expect((await scalar('select attempts from private.otp_challenges where id=$1', [challenge]))!.attempts).toBe(1)
+    expect((await scalar('select public.verify_otp($1,$2,$3) as result', [boot.session_id, challenge, 'correct-hash']))!.result).toMatchObject({ ok: true })
+    expect((await scalar('select public.verify_otp($1,$2,$3) as result', [boot.session_id, challenge, 'correct-hash']))!.result).toMatchObject({ ok: false })
+    expect((await scalar("select has_function_privilege('anon','public.bootstrap_session(bigint,text,text,text,bigint)','execute') as allowed"))!.allowed).toBe(false)
+    await asActor()
+  })
+  it('redeems invitations once using trusted contact and revokes changed phones', async () => {
+    await asActor()
+    await db.query('select public.create_invitation($1,$2,$3,$4,$5)', [ids.coach, ids.student, 'parent', '+998901111111', 'invitation-hash'])
+    await db.exec('reset role')
+    await db.query('select public.apply_telegram_update($1,$2,$3,$4,$5,$6,$7)', [101, 555, 'Invited parent', 555, '+998901111111', true, 'invitation-hash'])
+    const parent = (await scalar('select id from public.app_users where telegram_id=555'))!.id
+    expect((await scalar('select private.redeem_invite($1,$2) as result', [parent, 'invitation-hash']))!.result).toMatchObject({ ok: false, code: 'INVALID_INVITE' })
+    await asActor()
+    await db.query('update public.students set parent_phone=$1 where id=$2', ['+998909999999', ids.student])
+    await db.exec('reset role')
+    expect((await scalar('select count(*)::int as n from public.student_access where student_id=$1 and revoked_at is null', [ids.student]))!.n).toBe(0)
+    await db.query('update public.students set parent_phone=$1 where id=$2', ['+998901111111', ids.student])
+    await db.query('update public.student_access set revoked_at=null where user_id=$1', [ids.parent])
+    await asActor()
+  })
+  it('preserves monthly anchors and changes only unissued subscription prices', async () => {
+    const plan = (await scalar('insert into public.membership_plans(coach_id,name,amount_minor) values($1,$2,10000) returning id', [ids.coach, 'Monthly']))!.id
+    const sub = (await scalar('select public.start_subscription($1,$2::jsonb) as result', [ids.coach, { student_id: ids.student, plan_id: plan, amount_minor: '10000', starts_on: '2026-01-31' }]))!.result as { id: string }
+    await db.query('select public.update_subscription($1,$2,$3::jsonb)', [ids.coach, sub.id, { amount_minor: '20000' }])
+    await db.exec('reset role')
+    await db.query('select private.generate_subscription_charges()')
+    await db.query('select private.generate_subscription_charges()')
+    const charges = (await db.query<{ due: string; amount: string }>("select due_date::text as due,amount_minor::text as amount from public.charges where subscription_id=$1 order by period", [sub.id])).rows
+    expect(charges.slice(0,3)).toEqual([{ due: '2026-01-31', amount: '10000' }, { due: '2026-02-28', amount: '20000' }, { due: '2026-03-31', amount: '20000' }])
+    await asActor()
+    await db.query('select public.update_subscription($1,$2,$3::jsonb)', [ids.coach, sub.id, { archive: true }])
+  })
+  it('resolves DST gaps to next valid minute and folds consistently', async () => {
+    await db.exec('reset role')
+    const gap = await scalar("select private.local_instant('2026-03-08 02:30','America/New_York') as t")
+    expect(new Date(gap!.t as string).toISOString()).toBe('2026-03-08T07:00:00.000Z')
+    const fold = await scalar("select private.local_instant('2026-11-01 01:30','America/New_York') as t")
+    expect(new Date(fold!.t as string).toISOString()).toBe('2026-11-01T06:30:00.000Z')
+    await asActor()
+  })
+  it('returns authoritative balances with each committed payment', async () => {
+    const result = (await scalar('select public.record_payment($1,$2,$3::jsonb) as result', [ids.coach, 'balance-key-0001', { method: 'cash', allocations: [{ charge_id: ids.charge, amount_minor: '10000' }] }]))!.result
+    expect(result).toMatchObject({ balances: [{ id: ids.charge, balance_minor: '40000' }] })
+  })
+  it('rejects Realtime-only tokens and revoked sessions for business data', async () => {
+    await asActor(ids.user, ids.session, 'realtime')
+    expect((await db.query('select * from public.students')).rows).toHaveLength(0)
+    await expect(db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'realtime-key-0001', { method: 'cash', allocations: [{ charge_id: ids.charge, amount_minor: '1' }] }])).rejects.toThrow('FORBIDDEN')
+    await db.exec('reset role')
+    await db.query('update private.telegram_sessions set revoked_at=now() where id=$1', [ids.session])
+    await asActor()
+    expect((await db.query('select * from public.students')).rows).toHaveLength(0)
+  })
+})

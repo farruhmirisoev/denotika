@@ -1,0 +1,13 @@
+begin;
+select plan(9);
+select has_extension('pgmq');
+select has_extension('pg_cron');
+select has_function('public','claim_reminders',array[]::text[]);
+select has_function('public','finish_reminder',array['uuid','uuid','text','bigint','integer']);
+select ok(not has_function_privilege('anon','public.claim_reminders()','execute'),'Anonymous cannot consume queues');
+select ok(not has_function_privilege('authenticated','public.claim_reminders()','execute'),'Browser cannot consume queues');
+select ok(has_function_privilege('service_role','public.claim_reminders()','execute'),'Worker can consume queues');
+select is((select count(*)::integer from cron.job where jobname in ('denotika-scan','denotika-worker')),2,'Both durable schedules exist');
+select ok(exists(select 1 from pg_policies where schemaname='realtime' and tablename='messages' and policyname='denotika_no_publish'),'Client publishing denied');
+select * from finish();
+rollback;
