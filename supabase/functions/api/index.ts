@@ -70,9 +70,12 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
 ]
 
 function routePath(pathname: string): string[] {
-  const idx = pathname.indexOf('/v1/')
-  const tail = idx >= 0 ? pathname.slice(idx + 4) : pathname.replace(/^\//, '')
-  return tail.split('/').filter(Boolean)
+  // Supabase invokes the function with pathname /<function-name>/<route> (e.g.
+  // /api/auth/session). Drop everything up to and including the 'api' function
+  // segment; fall back to stripping a legacy 'v1' prefix for local serving.
+  const parts = pathname.split('/').filter(Boolean)
+  const apiIdx = parts.indexOf('api')
+  return apiIdx >= 0 ? parts.slice(apiIdx + 1) : parts.filter(p => p !== 'v1')
 }
 function match(pattern: string[], segments: string[]): Params | null {
   if (pattern.length !== segments.length) return null
