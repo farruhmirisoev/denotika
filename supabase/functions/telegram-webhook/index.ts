@@ -43,6 +43,20 @@ export async function handleWebhook(request: Request): Promise<Response> {
       p_can_message: message.chat.type === 'private',
       p_invite_hash: inviteHash,
     })
+    // A plain /start is the app's entry point: offer a web_app button so the
+    // Mini App opens with a tappable link (the default menu button is unreliable).
+    const appUrl = Deno.env.get('TELEGRAM_APP_URL') ?? ''
+    if (appUrl && message.text?.startsWith('/start') && !inviteHash) {
+      await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: message.chat.id,
+          text: 'Denotika — to‘lov va eslatmalar boshqaruvi. Ilovani ochish uchun tugmani bosing.',
+          reply_markup: { inline_keyboard: [[{ text: 'Murabbiy', web_app: { url: appUrl } }]] },
+        }),
+      })
+    }
     return new Response(JSON.stringify({ ok: true }), { headers })
   } catch (error) {
     return errorResponse(error, headers, requestId)
