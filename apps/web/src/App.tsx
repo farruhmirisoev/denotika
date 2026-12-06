@@ -79,8 +79,7 @@ function Gate() {
     case 'error':
       return <Screen title="Xatolik"><ErrorState message="Sessiyani ochib bo‘lmadi. Qayta urinib ko‘ring." /></Screen>
     case 'contact_required':
-    case 'otp_required':
-      return <Verify phase={phase} />
+      return <Verify />
     case 'onboarding':
       return <Onboarding />
     case 'parent':
