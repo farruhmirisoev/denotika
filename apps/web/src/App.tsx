@@ -18,6 +18,12 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: 1 } },
 })
 
+// Sub-path hosts (GitHub Pages) set Vite BASE_URL; the router must share it.
+const routerBase = (() => {
+  const base = import.meta.env.BASE_URL || '/'
+  return base.endsWith('/') ? base.slice(0, -1) : base
+})()
+
 function NotTelegram() {
   return (
     <Screen title="Murabbiy">
@@ -113,7 +119,7 @@ function Root() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={routerBase}>
         <AuthProvider>
           <Root />
         </AuthProvider>
