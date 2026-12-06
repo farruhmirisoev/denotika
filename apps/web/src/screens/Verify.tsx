@@ -1,21 +1,30 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { phone as phoneSchema } from '@denotika/contracts'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useAuth, type AuthPhase } from '../session.tsx'
-import { Button, Card, ErrorState, Field, Input, Screen } from '../ui.tsx'
-import { haptic } from '../lib/telegram.ts'
+import { api } from '../lib/api.ts'
+import { Button, Card, ErrorState, Field, Input, Screen, Spinner } from '../ui.tsx'
+import { haptic, openBotChat } from '../lib/telegram.ts'
 
-// Two-step contact verification: the coach enters their own phone (must match
-// the Telegram account via a private-chat check server-side), then a 6-digit
-// app-generated code sent through Telegram. No SMS, no Telegram Login Widget.
+// Two-step contact verification: the coach shares their own contact with the bot
+// (private-chat identity check server-side), then enters a 6-digit app-generated
+// code sent through Telegram. No SMS, no Telegram Login Widget.
 export function Verify({ phase }: { phase: AuthPhase }) {
   const { submitContact, verifyOtp, resendOtp } = useAuth()
-  const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [sent, setSent] = useState(phase === 'otp_required')
 
+  // The phone is established by sharing the own contact with the bot, not typed.
+  // Poll link-status until the webhook records it, then request the OTP code.
+  const link = useQuery({
+    queryKey: ['link-status'],
+    enabled: !sent,
+    refetchInterval: 3000,
+    queryFn: () => api<{ status: string; phone: string | null }>('GET', '/auth/link-status'),
+  })
+  const sharedPhone = link.data?.phone ?? ''
+
   const request = useMutation({
-    mutationFn: () => submitContact(phone.trim()),
+    mutationFn: () => submitContact(sharedPhone),
     onSuccess: () => { setSent(true); haptic('success') },
     onError: () => haptic('error'),
   })
@@ -25,8 +34,6 @@ export function Verify({ phase }: { phase: AuthPhase }) {
     onError: () => haptic('error'),
   })
   const resend = useMutation({ mutationFn: () => resendOtp(), onError: () => haptic('error') })
-
-  const phoneValid = phoneSchema.safeParse(phone.trim()).success
 
   if (sent) {
     return (
@@ -58,23 +65,23 @@ export function Verify({ phase }: { phase: AuthPhase }) {
   }
 
   return (
-    <Screen title="Telefon raqamingiz" subtitle="Hisobingizni tasdiqlash uchun telefon raqamingizni kiriting.">
+    <Screen title="Telefon raqamingiz" subtitle="Hisobingizni tasdiqlash uchun botga telefon raqamingizni ulashing.">
       <Card>
-        <form
-          className="space-y-3"
-          onSubmit={event => { event.preventDefault(); request.mutate() }}
-        >
-          <Field label="Telefon" hint="Xalqaro formatda, masalan +998901234567">
-            <Input
-              inputMode="tel"
-              value={phone}
-              onChange={event => setPhone(event.target.value)}
-              placeholder="+998"
-            />
-          </Field>
-          {request.isError && <ErrorState message={(request.error as Error).message} />}
-          <Button type="submit" full loading={request.isPending} disabled={!phoneValid}>Kod yuborish</Button>
-        </form>
+        {sharedPhone ? (
+          <div className="space-y-3">
+            <p className="text-sm opacity-70">Raqam ulashildi: {sharedPhone}</p>
+            {request.isError && <ErrorState message={(request.error as Error).message} />}
+            <Button full loading={request.isPending} onClick={() => request.mutate()}>Kod yuborish</Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm opacity-70">
+              Bot chatiga o‘ting va “Telefon raqamni ulashish” tugmasini bosing. Raqam ulashilgach, kod yuborish tugmasi shu yerda paydo bo‘ladi.
+            </p>
+            <Button full onClick={openBotChat}>Botni ochish</Button>
+            <div className="flex items-center gap-2 text-sm opacity-70"><Spinner /> Raqam kutilmoqda…</div>
+          </div>
+        )}
       </Card>
     </Screen>
   )

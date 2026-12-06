@@ -64,6 +64,12 @@ export const initData = webapp?.initData ?? ''
 // start_param carries the invitation token from a t.me/<bot>?start=<token> deep link.
 export const startParam = webapp?.initDataUnsafe?.start_param ?? ''
 
+// Bot username (VITE_BOT_USERNAME) used to open the private chat for contact sharing.
+export const botUsername = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?? ''
+export function openBotChat(): void {
+  if (botUsername) webapp?.openTelegramLink(`https://t.me/${botUsername}`)
+}
+
 export function ready(): void {
   webapp?.ready()
   webapp?.expand()
