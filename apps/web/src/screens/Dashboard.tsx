@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import type { Summary } from '@denotika/contracts'
 import { api, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Card, Chip, Empty, ErrorState, Loading, Money, Row, Screen } from '../ui.tsx'
+import { Card, Chip, Empty, ErrorState, Loading, Money, Row, Screen, SectionTitle } from '../ui.tsx'
 
 type Debtor = { id: string; full_name: string; overdue_minor: string; next_due: string | null }
 
@@ -28,16 +28,16 @@ export function Dashboard() {
     <Screen title={coach ? coach.full_name : 'Bosh sahifa'} subtitle={coach ? `${coach.sport} · ${coach.city}` : undefined}>
       <div className="grid grid-cols-2 gap-3">
         <Card>
-          <p className="text-xs text-hint">Oy bo‘yicha yig‘ildi</p>
-          <p className="mt-1 text-lg font-bold text-success"><Money value={data?.collected_minor ?? '0'} /></p>
+          <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-hint">Oy bo‘yicha yig‘ildi</p>
+          <p className="mt-1.5 text-xl font-bold text-success"><Money value={data?.collected_minor ?? '0'} /></p>
         </Card>
         <Card>
-          <p className="text-xs text-hint">Kutilmoqda</p>
-          <p className="mt-1 text-lg font-bold"><Money value={data?.expected_minor ?? '0'} /></p>
+          <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-hint">Kutilmoqda</p>
+          <p className="mt-1.5 text-xl font-bold"><Money value={data?.expected_minor ?? '0'} /></p>
         </Card>
         <Card>
-          <p className="text-xs text-hint">Jami qarzdorlik</p>
-          <p className="mt-1 text-lg font-bold text-danger"><Money value={data?.total_arrears_minor ?? '0'} /></p>
+          <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-hint">Jami qarzdorlik</p>
+          <p className="mt-1.5 text-xl font-bold text-danger"><Money value={data?.total_arrears_minor ?? '0'} /></p>
         </Card>
         <Card>
           <div className="space-y-0.5">
@@ -49,10 +49,7 @@ export function Dashboard() {
       </div>
 
       <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-hint">Qarzdorlar</h2>
-          {data && data.active_collections > 0 && <Chip tone="warning">{data.active_collections} yig‘im</Chip>}
-        </div>
+        <SectionTitle action={data && data.active_collections > 0 ? <Chip tone="warning">{data.active_collections} yig‘im</Chip> : undefined}>Qarzdorlar</SectionTitle>
         {debtors.isPending ? <Loading /> : null}
         {debtors.data?.data.length === 0 ? (
           <Empty title="Qarzdorlar yo‘q" hint="Barcha to‘lovlar o‘z vaqtida qabul qilingan." />

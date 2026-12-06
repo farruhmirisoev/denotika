@@ -46,11 +46,8 @@ function AddStudent({ onDone }: { onDone: () => void }) {
           <Input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Nodira" />
         </Field>
         <Field label="Qarindoshlik">
-          <Select value={relationship} onChange={e => setRelationship(e.target.value as typeof relationship)}>
-            <option value="guardian">Vasiy</option>
-            <option value="mother">Ona</option>
-            <option value="father">Ota</option>
-          </Select>
+          <Select value={relationship} onChange={v => setRelationship(v as typeof relationship)} title="Qarindoshlik"
+            options={[{ value: 'guardian', label: 'Vasiy' }, { value: 'mother', label: 'Ona' }, { value: 'father', label: 'Ota' }]} />
         </Field>
         {error && <ErrorState message={error} />}
         <div className="flex gap-2">

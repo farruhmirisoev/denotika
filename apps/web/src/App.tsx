@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Bell, Home, Trophy, Users } from 'lucide-react'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
 import { useEffect } from 'react'
 import { AuthProvider, useAuth } from './session.tsx'
@@ -37,10 +38,10 @@ function NotTelegram() {
 }
 
 const tabs = [
-  { to: '/app', label: 'Bosh', end: true },
-  { to: '/app/students', label: 'O‘quvchilar', end: false },
-  { to: '/app/collections', label: 'Yig‘imlar', end: false },
-  { to: '/app/reminders', label: 'Eslatmalar', end: false },
+  { to: '/app', label: 'Bosh', end: true, icon: Home },
+  { to: '/app/students', label: 'O‘quvchilar', end: false, icon: Users },
+  { to: '/app/collections', label: 'Yig‘imlar', end: false, icon: Trophy },
+  { to: '/app/reminders', label: 'Eslatmalar', end: false, icon: Bell },
 ]
 
 function CoachShell() {
@@ -51,18 +52,27 @@ function CoachShell() {
       <Outlet />
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-stretch justify-around">
-          {tabs.map(tab => (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              end={tab.end}
-              className={({ isActive }) =>
-                `flex-1 px-2 py-3 text-center text-xs font-semibold transition-colors ${isActive ? 'text-accent' : 'text-hint'}`
-              }
-            >
-              {tab.label}
-            </NavLink>
-          ))}
+          {tabs.map(tab => {
+            const Icon = tab.icon
+            return (
+              <NavLink
+                key={tab.to}
+                to={tab.to}
+                end={tab.end}
+                className={({ isActive }) =>
+                  `relative flex flex-1 flex-col items-center gap-1 px-1 py-2.5 text-[0.68rem] font-semibold transition-colors ${isActive ? 'text-accent' : 'text-hint'}`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className={`absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent transition-opacity ${isActive ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" />
+                    <Icon size={21} strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </>
+                )}
+              </NavLink>
+            )
+          })}
         </div>
       </nav>
     </>

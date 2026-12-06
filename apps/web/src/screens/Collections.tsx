@@ -4,7 +4,8 @@ import type { Collection, Group } from '@denotika/contracts'
 import { collectionInput, parseSom } from '@denotika/contracts'
 import { api, idemKey, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Money, Row, Screen, Select } from '../ui.tsx'
+import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Money, Row, Screen, Select, DatePicker } from '../ui.tsx'
+import { formatDateDisplay } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 
 // One-off tournament/exam collections. Creating a collection deterministically
@@ -41,26 +42,19 @@ function CreateCollection({ onDone }: { onDone: () => void }) {
       <form className="space-y-3" onSubmit={e => { e.preventDefault(); setError(''); create.mutate() }}>
         <Field label="Sarlavha"><Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Respublika turniri" /></Field>
         <Field label="Turi">
-          <Select value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
-            <option value="tournament">Turnir</option>
-            <option value="exam">Imtihon</option>
-            <option value="other">Boshqa</option>
-          </Select>
+          <Select value={kind} onChange={v => setKind(v as typeof kind)} title="Turi"
+            options={[{ value: 'tournament', label: 'Turnir' }, { value: 'exam', label: 'Imtihon' }, { value: 'other', label: 'Boshqa' }]} />
         </Field>
         <Field label="Summa (so‘m)"><Input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="200000" /></Field>
-        <Field label="Muddat"><Input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} /></Field>
+        <Field label="Muddat"><DatePicker value={dueDate} onChange={setDueDate} title="Muddat" /></Field>
         <Field label="Kimlar uchun">
-          <Select value={audience} onChange={e => setAudience(e.target.value)}>
-            <option value="all">Barcha o‘quvchilar</option>
-            <option value="group">Guruh bo‘yicha</option>
-          </Select>
+          <Select value={audience} onChange={setAudience} title="Kimlar uchun"
+            options={[{ value: 'all', label: 'Barcha o‘quvchilar' }, { value: 'group', label: 'Guruh bo‘yicha' }]} />
         </Field>
         {audience === 'group' && (
           <Field label="Guruh">
-            <Select value={groupId} onChange={e => setGroupId(e.target.value)}>
-              <option value="">Tanlang…</option>
-              {groups.data?.data.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-            </Select>
+            <Select value={groupId} onChange={setGroupId} title="Guruh" placeholder="Tanlang…"
+              options={(groups.data?.data ?? []).map(group => ({ value: group.id, label: group.name }))} />
           </Field>
         )}
         {error && <ErrorState message={error} />}
@@ -102,7 +96,7 @@ export function Collections() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{collection.title}</p>
-                    <p className="text-xs text-hint">{collection.kind} · muddat {collection.due_date}</p>
+                    <p className="text-xs text-hint">{{ tournament: 'Turnir', exam: 'Imtihon', other: 'Boshqa' }[collection.kind] ?? collection.kind} · muddat {formatDateDisplay(collection.due_date)}</p>
                   </div>
                   {done ? <Chip tone="success">Yig‘ildi</Chip> : <Chip tone="warning">{collection.paid_count}/{collection.student_count}</Chip>}
                 </div>

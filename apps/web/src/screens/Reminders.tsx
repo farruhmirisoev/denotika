@@ -4,7 +4,7 @@ import type { Reminder, Rule } from '@denotika/contracts'
 import { reminderRuleInput } from '@denotika/contracts'
 import { api, idemKey, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Screen, Textarea } from '../ui.tsx'
+import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Screen, Textarea, TimePicker, SectionTitle } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
 
 const statusTone: Record<string, 'neutral' | 'danger' | 'success' | 'warning'> = {
@@ -38,7 +38,7 @@ function AddRule({ onDone }: { onDone: () => void }) {
             <Input inputMode="numeric" value={daysOffset} onChange={e => setDaysOffset(e.target.value)} />
           </Field>
           <Field label="Vaqt (mahalliy)">
-            <Input type="time" value={localTime} onChange={e => setLocalTime(e.target.value)} />
+            <TimePicker value={localTime} onChange={setLocalTime} title="Vaqt (mahalliy)" />
           </Field>
         </div>
         <Field label="Matn" hint="{student_name} {amount_due} {due_date} {coach_name} {event_name}">
@@ -74,10 +74,7 @@ export function Reminders() {
   return (
     <Screen title="Eslatmalar" subtitle="Avtomatik qoidalar va yuborilish tarixi">
       <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-hint">Qoidalar</h2>
-          <Button variant="ghost" onClick={() => setAdding(v => !v)}>{adding ? 'Yopish' : '+ Qo‘shish'}</Button>
-        </div>
+        <SectionTitle action={<Button variant="ghost" onClick={() => setAdding(v => !v)}>{adding ? 'Yopish' : '+ Qo‘shish'}</Button>}>Qoidalar</SectionTitle>
         {adding && <AddRule onDone={() => setAdding(false)} />}
         {rules.isPending ? <Loading /> : null}
         {rules.data?.data.length === 0 && !adding ? <Empty title="Qoida yo‘q" hint="Muddatdan oldin avtomatik eslatma qo‘shing." /> : (
@@ -102,7 +99,7 @@ export function Reminders() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-hint">Tarix</h2>
+        <SectionTitle>Tarix</SectionTitle>
         {history.isPending ? <Loading /> : null}
         {history.isError ? <ErrorState message={(history.error as Error).message} onRetry={() => void history.refetch()} /> : null}
         {history.data?.data.length === 0 ? <Empty title="Tarix bo‘sh" hint="Yuborilgan eslatmalar shu yerda ko‘rinadi." /> : (

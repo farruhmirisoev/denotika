@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { formatSom } from '@denotika/contracts'
 import { haptic } from './lib/telegram.ts'
 
@@ -8,10 +8,10 @@ import { haptic } from './lib/telegram.ts'
 export function Screen({ children, title, subtitle }: { children: ReactNode; title?: string; subtitle?: string }) {
   return (
     <div className="safe-top min-h-full">
-      <div className="px-4 pt-4 pb-28">
-        {title && <h1 className="text-xl font-bold tracking-tight">{title}</h1>}
-        {subtitle && <p className="mt-0.5 text-sm text-hint">{subtitle}</p>}
-        <div className="mt-4 space-y-4">{children}</div>
+      <div className="mx-auto max-w-md px-4 pt-5 pb-28">
+        {title && <h1 className="text-2xl font-bold tracking-tight">{title}</h1>}
+        {subtitle && <p className="mt-1 text-sm text-hint">{subtitle}</p>}
+        <div className="pop-in mt-5 space-y-4">{children}</div>
       </div>
     </div>
   )
@@ -63,8 +63,18 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className={`input ${props.className ?? ''}`} />
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={`input ${props.className ?? ''}`} />
+export { Select, type Option } from './ui/Select.tsx'
+export { DatePicker } from './ui/DatePicker.tsx'
+export { TimePicker } from './ui/TimePicker.tsx'
+export { Sheet } from './ui/Sheet.tsx'
+
+export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <h2 className="section-title">{children}</h2>
+      {action}
+    </div>
+  )
 }
 
 export function Spinner() {

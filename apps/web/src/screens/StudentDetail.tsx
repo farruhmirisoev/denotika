@@ -5,7 +5,8 @@ import type { Charge, Payment, Student } from '@denotika/contracts'
 import { parseSom, formatSom, reversalInput, validateAllocations } from '@denotika/contracts'
 import { api, idemKey, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Money, Row, Screen, Select } from '../ui.tsx'
+import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Money, Row, Screen, Select, SectionTitle } from '../ui.tsx'
+import { formatDateDisplay } from '../lib/format.ts'
 import { haptic, useBackButton } from '../lib/telegram.ts'
 
 // Quick-pay allocates a som amount to one or more open charges. Allocation is
@@ -67,19 +68,19 @@ export function StudentDetail() {
       <Card>
         <Row label="Jami qarz" value={<Money value={data?.balance_minor ?? '0'} />} tone={BigInt(data?.balance_minor ?? '0') > 0n ? 'danger' : 'success'} />
         <Row label="Muddati o‘tgan" value={<Money value={data?.overdue_minor ?? '0'} />} tone="danger" />
-        <Row label="Keyingi to‘lov" value={data?.next_due ?? '—'} />
+        <Row label="Keyingi to‘lov" value={data?.next_due ? formatDateDisplay(data.next_due) : '—'} />
         <p className="mt-1 text-xs text-hint">Ota-ona: {data?.parent_name || '—'} · {data?.parent_phone}</p>
       </Card>
 
       <section>
-        <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-hint">To‘lov qabul qilish</h2>
+        <SectionTitle>To‘lov qabul qilish</SectionTitle>
         {openCharges.length === 0 ? (
           <Empty title="Ochiq qarzdorlik yo‘q" hint="Barcha hisoblar to‘liq yopilgan." />
         ) : (
           <Card>
             <div className="space-y-3">
               {openCharges.map(charge => (
-                <Field key={charge.id} label={`${charge.title} · ${charge.due_date}`} hint={`Qoldiq: ${formatSom(charge.balance_minor)} so‘m`}>
+                <Field key={charge.id} label={`${charge.title} · ${formatDateDisplay(charge.due_date)}`} hint={`Qoldiq: ${formatSom(charge.balance_minor)} so‘m`}>
                   <Input
                     inputMode="decimal"
                     placeholder="0"
@@ -89,10 +90,8 @@ export function StudentDetail() {
                 </Field>
               ))}
               <Field label="Usul">
-                <Select value={method} onChange={e => setMethod(e.target.value as typeof method)}>
-                  <option value="cash">Naqd</option>
-                  <option value="card_transfer">Karta o‘tkazmasi</option>
-                </Select>
+                <Select value={method} onChange={v => setMethod(v as typeof method)} title="Usul"
+                  options={[{ value: 'cash', label: 'Naqd' }, { value: 'card_transfer', label: 'Karta o‘tkazmasi' }]} />
               </Field>
               {error && <ErrorState message={error} />}
               <Button full loading={pay.isPending} onClick={() => pay.mutate()}>To‘lovni qabul qilish</Button>
@@ -102,7 +101,7 @@ export function StudentDetail() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-hint">So‘nggi to‘lovlar</h2>
+        <SectionTitle>So‘nggi to‘lovlar</SectionTitle>
         {studentPayments.length === 0 ? <Empty title="To‘lovlar yo‘q" /> : (
           <div className="space-y-2">
             {studentPayments.map(payment => (

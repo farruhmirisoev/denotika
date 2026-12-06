@@ -100,9 +100,10 @@ export function onThemeChanged(cb: () => void): () => void {
   return () => webapp?.offEvent('themeChanged', cb)
 }
 
-export function haptic(kind: 'success' | 'error' | 'warning' | 'light' = 'light'): void {
+export function haptic(kind: 'success' | 'error' | 'warning' | 'light' | 'medium' | 'selection' = 'light'): void {
   if (!webapp) return
-  if (kind === 'light') webapp.HapticFeedback.impactOccurred('light')
+  if (kind === 'light' || kind === 'medium') webapp.HapticFeedback.impactOccurred(kind)
+  else if (kind === 'selection') webapp.HapticFeedback.selectionChanged()
   else webapp.HapticFeedback.notificationOccurred(kind)
 }
 

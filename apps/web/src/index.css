@@ -13,10 +13,16 @@
   --color-danger: #dc2626;
   --color-success: #16a34a;
   --color-warning: #d97706;
-  --color-border: color-mix(in srgb, var(--tg-theme-hint-color, #64748b) 24%, transparent);
-  --radius-card: 16px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px -12px rgba(15, 23, 42, 0.18);
+  --color-border: color-mix(in srgb, var(--tg-theme-hint-color, #64748b) 22%, transparent);
+  --color-border-strong: color-mix(in srgb, var(--tg-theme-hint-color, #64748b) 38%, transparent);
+  --radius-card: 18px;
+  --radius-field: 13px;
+  --radius-sheet: 22px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 30px -18px rgba(15, 23, 42, 0.28);
+  --shadow-sheet: 0 -12px 48px -16px rgba(15, 23, 42, 0.4);
+  --shadow-accent: 0 6px 18px -8px color-mix(in srgb, var(--tg-theme-button-color, #2563eb) 70%, transparent);
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ease-smooth: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root { color-scheme: light dark; }
@@ -35,6 +41,10 @@ body {
 .safe-top { padding-top: env(safe-area-inset-top, 0px); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+
 @layer components {
   .card {
     background: var(--color-card);
@@ -44,22 +54,92 @@ body {
   }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    border-radius: 12px; padding: 0.7rem 1rem; font-weight: 600; font-size: 0.95rem;
-    transition: opacity 0.15s ease, transform 0.05s ease; cursor: pointer; border: none;
+    border-radius: var(--radius-field); padding: 0.72rem 1.05rem; font-weight: 600; font-size: 0.95rem;
+    transition: transform 0.08s var(--ease-smooth), opacity 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    cursor: pointer; border: none; user-select: none; -webkit-tap-highlight-color: transparent;
   }
-  .btn:active { transform: scale(0.985); }
-  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn-primary { background: var(--color-accent); color: var(--color-accent-text); }
-  .btn-ghost { background: transparent; color: var(--color-text); border: 1px solid var(--color-border); }
+  .btn:active { transform: scale(0.975); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-accent-text); box-shadow: var(--shadow-accent); }
+  .btn-ghost { background: transparent; color: var(--color-text); border: 1px solid var(--color-border-strong); }
+  .btn-ghost:active { background: var(--color-surface); }
   .btn-danger { background: var(--color-danger); color: #fff; }
+
   .input {
-    width: 100%; border-radius: 12px; padding: 0.7rem 0.85rem; font-size: 1rem;
+    width: 100%; border-radius: var(--radius-field); padding: 0.72rem 0.9rem; font-size: 1rem;
     background: var(--color-card); color: var(--color-text);
-    border: 1px solid var(--color-border); outline: none;
+    border: 1px solid var(--color-border-strong); outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
-  .input:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent); }
-  .label { font-size: 0.8rem; font-weight: 600; color: var(--color-hint); margin-bottom: 0.3rem; display: block; }
-  .chip { display: inline-flex; align-items: center; gap: 0.3rem; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.75rem; font-weight: 600; }
+  .input::placeholder { color: color-mix(in srgb, var(--tg-theme-hint-color, #64748b) 70%, transparent); }
+  .input:hover { border-color: color-mix(in srgb, var(--tg-theme-hint-color, #64748b) 52%, transparent); }
+  .input:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+
+  /* Trigger that looks like a field but opens a bottom sheet (select/date/time). */
+  .input-trigger {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+    width: 100%; border-radius: var(--radius-field); padding: 0.72rem 0.9rem; font-size: 1rem;
+    background: var(--color-card); color: var(--color-text); text-align: left;
+    border: 1px solid var(--color-border-strong); cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .input-trigger:hover { border-color: color-mix(in srgb, var(--tg-theme-hint-color, #64748b) 52%, transparent); }
+  .input-trigger:focus-visible { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+  .input-trigger[data-placeholder="true"] { color: var(--color-hint); }
+  .input-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .label { font-size: 0.8rem; font-weight: 600; color: var(--color-hint); margin-bottom: 0.35rem; display: block; }
+  .section-title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--color-hint); }
+  .chip { display: inline-flex; align-items: center; gap: 0.3rem; border-radius: 999px; padding: 0.22rem 0.62rem; font-size: 0.75rem; font-weight: 600; }
+
+  /* Bottom sheet */
+  .sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.45); backdrop-filter: blur(3px); animation: fade-in 0.2s ease; }
+  .sheet-panel {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 51; display: flex; flex-direction: column;
+    max-height: 86vh; background: var(--color-card); color: var(--color-text);
+    border-top: 1px solid var(--color-border); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    box-shadow: var(--shadow-sheet); animation: sheet-in 0.32s var(--ease-smooth);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: var(--color-border-strong); margin: 0.6rem auto 0.2rem; flex: none; }
+  .sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 1.1rem 0.75rem; flex: none; }
+  .sheet-title { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
+  .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 1.1rem 1.1rem; -webkit-overflow-scrolling: touch; }
+  .sheet-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; background: var(--color-surface); color: var(--color-hint); border: none; cursor: pointer; flex: none; }
+
+  .option-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%;
+    padding: 0.85rem 0.9rem; border-radius: var(--radius-field); border: 1px solid transparent;
+    background: transparent; color: var(--color-text); font-size: 0.98rem; text-align: left; cursor: pointer;
+    transition: background-color 0.12s ease; -webkit-tap-highlight-color: transparent;
+  }
+  .option-row:active { background: var(--color-surface); }
+  .option-row[data-selected="true"] { background: color-mix(in srgb, var(--color-accent) 10%, transparent); border-color: color-mix(in srgb, var(--color-accent) 30%, transparent); font-weight: 600; }
+
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; }
+  .cal-dow { text-align: center; font-size: 0.7rem; font-weight: 700; color: var(--color-hint); padding-bottom: 0.3rem; text-transform: uppercase; }
+  .cal-day {
+    aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 11px;
+    font-size: 0.92rem; font-weight: 500; border: 1px solid transparent; background: transparent; color: var(--color-text);
+    cursor: pointer; transition: background-color 0.12s ease, transform 0.06s ease; -webkit-tap-highlight-color: transparent;
+  }
+  .cal-day:active { transform: scale(0.92); }
+  .cal-day[data-muted="true"] { color: var(--color-hint); opacity: 0.4; }
+  .cal-day[data-today="true"] { border-color: var(--color-border-strong); font-weight: 700; }
+  .cal-day[data-selected="true"] { background: var(--color-accent); color: var(--color-accent-text); font-weight: 700; box-shadow: var(--shadow-accent); }
+  .cal-day:disabled { opacity: 0.25; cursor: not-allowed; }
+  .cal-nav { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 11px; background: var(--color-surface); color: var(--color-text); border: none; cursor: pointer; }
+
+  .time-col { display: flex; flex-direction: column; gap: 0.3rem; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; padding: 0.2rem; scrollbar-width: none; }
+  .time-cell { scroll-snap-align: center; flex: none; padding: 0.6rem 0; border-radius: 11px; text-align: center; font-size: 1.05rem; font-variant-numeric: tabular-nums; border: 1px solid transparent; background: transparent; color: var(--color-text); cursor: pointer; }
+  .time-cell[data-selected="true"] { background: var(--color-accent); color: var(--color-accent-text); font-weight: 700; }
+
+  .pop-in { animation: pop-in 0.22s var(--ease-smooth); }
 }
 
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Slim themed scrollbar for sheet lists; wheel columns stay scrollbar-free. */
+.sheet-body::-webkit-scrollbar { width: 6px; }
+.sheet-body::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 999px; }
+.time-col::-webkit-scrollbar { display: none; }
