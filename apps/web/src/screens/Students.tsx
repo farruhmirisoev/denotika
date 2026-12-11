@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
-import { phone as phoneSchema, studentInput, parseSom, type Group, type Plan } from '@denotika/contracts'
+import { ChevronRight, Plus, Search, X } from 'lucide-react'
+import { formatSom, phone as phoneSchema, studentInput, parseSom, type Group, type Plan } from '@denotika/contracts'
 import { api, idemKey, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, DatePicker, Empty, ErrorState, Field, Input, Loading, Money, Screen, Select } from '../ui.tsx'
+import { Avatar, Button, Card, DatePicker, Empty, ErrorState, Field, IconButton, Input, Loading, Screen, Select } from '../ui.tsx'
 import { somInputValue } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import type { Student } from '@denotika/contracts'
@@ -99,9 +99,13 @@ function AddStudent({ onDone }: { onDone: () => void }) {
   )
 }
 
+type Filter = 'all' | 'debt' | 'paid'
+
 export function Students() {
   const { coachId } = useAuth()
   const [adding, setAdding] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [query, setQuery] = useState('')
   const list = useQuery({
     queryKey: ['students', coachId],
     queryFn: () => api<Page<Student>>('GET', '/students'),
@@ -109,44 +113,96 @@ export function Students() {
   const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => api<Page<Group>>('GET', '/groups') })
   const plans = useQuery({ queryKey: ['plans', coachId], queryFn: () => api<Page<Plan>>('GET', '/plans') })
 
+  const all = list.data?.data ?? []
+  const owes = (student: Student) => BigInt(student.balance_minor) > 0n
+  const counts = { all: all.length, debt: all.filter(owes).length, paid: all.filter(s => !owes(s)).length }
+  const needle = query.trim().toLowerCase()
+  const visible = all
+    .filter(s => filter === 'all' || (filter === 'debt' ? owes(s) : !owes(s)))
+    .filter(s => !needle || s.full_name.toLowerCase().includes(needle) || s.parent_phone.includes(needle))
+  const filters: { id: Filter; label: string }[] = [
+    { id: 'all', label: 'Hammasi' },
+    { id: 'debt', label: 'Qarzdor' },
+    { id: 'paid', label: 'To‘lagan' },
+  ]
+
   return (
-    <Screen title="O‘quvchilar" subtitle={`${list.data?.data.length ?? 0} ta`}>
+    <Screen
+      title="O‘quvchilar"
+      subtitle={`${all.length} ta · ${groups.data?.data.length ?? 0} guruh`}
+      action={<IconButton label="O‘quvchi qo‘shish" onClick={() => setAdding(v => !v)}>{adding ? <X size={22} strokeWidth={2.6} /> : <Plus size={22} strokeWidth={2.8} />}</IconButton>}
+    >
+      {adding && <AddStudent onDone={() => setAdding(false)} />}
       <div className="grid grid-cols-2 gap-2">
-        <Link to="/app/groups">
-          <Card className="flex items-center justify-between gap-2 p-3 transition-colors hover:bg-surface">
+        <Link to="/app/groups" className="press block">
+          <Card className="flex items-center justify-between gap-2 p-3">
             <span className="text-sm font-semibold">Guruhlar</span>
             <span className="flex items-center gap-1 text-xs text-hint">{groups.data?.data.length ?? 0}<ChevronRight size={14} /></span>
           </Card>
         </Link>
-        <Link to="/app/plans">
-          <Card className="flex items-center justify-between gap-2 p-3 transition-colors hover:bg-surface">
+        <Link to="/app/plans" className="press block">
+          <Card className="flex items-center justify-between gap-2 p-3">
             <span className="text-sm font-semibold">Rejalar</span>
             <span className="flex items-center gap-1 text-xs text-hint">{plans.data?.data.length ?? 0}<ChevronRight size={14} /></span>
           </Card>
         </Link>
       </div>
-      <Button full onClick={() => setAdding(true)}>+ Yangi o‘quvchi</Button>
-      {adding && <AddStudent onDone={() => setAdding(false)} />}
+      {all.length > 0 && (
+        <div className="space-y-3">
+          <label className="flex min-h-12 items-center gap-2.5 rounded-[14px] border border-border-strong bg-card px-3.5 text-hint focus-within:border-accent">
+            <Search size={18} aria-hidden="true" />
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Ism yoki telefon"
+              aria-label="Qidirish"
+              className="min-w-0 flex-1 bg-transparent text-[0.95rem] text-text outline-none placeholder:text-[#5d6570]"
+            />
+          </label>
+          <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label="Holat bo‘yicha saralash">
+            {filters.map(f => {
+              const on = f.id === filter
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => { haptic('selection'); setFilter(f.id) }}
+                  className={`press min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-[0.82rem] font-semibold transition-colors ${on ? 'border-text bg-text text-bg' : 'border-border-strong bg-card text-[#b4bcc6]'}`}
+                >
+                  {f.label}<span className="ml-1.5 opacity-60">{counts[f.id]}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
       {list.isPending ? <Loading /> : null}
       {list.isError ? <ErrorState message={(list.error as Error).message} onRetry={() => void list.refetch()} /> : null}
-      {list.data?.data.length === 0 && !adding ? (
+      {list.data && all.length === 0 && !adding ? (
         <Empty title="Hozircha o‘quvchi yo‘q" hint="Birinchi o‘quvchini qo‘shing va to‘lovlarni kuzating." action={<Button onClick={() => setAdding(true)}>Qo‘shish</Button>} />
+      ) : list.data && visible.length === 0 && all.length > 0 ? (
+        <p className="py-6 text-center text-sm text-hint">Hech kim topilmadi</p>
       ) : (
         <div className="space-y-2">
-          {list.data?.data.map(student => (
-            <Link key={student.id} to={`/app/students/${student.id}`}>
-              <Card className="flex items-center justify-between gap-3 transition-colors hover:bg-surface">
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{student.full_name}</p>
-                  <p className="truncate text-xs text-hint">{student.plan_name ?? 'Rejasiz'}{student.group_name ? ` · ${student.group_name}` : ''}</p>
-                </div>
-                <Money
-                  value={student.balance_minor}
-                  className={`shrink-0 font-bold ${BigInt(student.balance_minor) > 0n ? 'text-danger' : 'text-success'}`}
-                />
-              </Card>
-            </Link>
-          ))}
+          {visible.map(student => {
+            const debt = owes(student)
+            return (
+              <Link key={student.id} to={`/app/students/${student.id}`} className="press block">
+                <Card className="flex items-center gap-3 px-3 py-2.5">
+                  <Avatar name={student.full_name} status={debt ? 'debt' : 'paid'} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{student.full_name}</p>
+                    <p className="truncate text-xs text-hint">{student.plan_name ?? 'Rejasiz'}{student.group_name ? ` · ${student.group_name}` : ''}</p>
+                  </div>
+                  {debt
+                    ? <span className="num shrink-0 text-[0.95rem] text-danger">−{formatSom(student.balance_minor)}</span>
+                    : <span className="shrink-0 text-xs font-semibold text-success">To‘langan</span>}
+                </Card>
+              </Link>
+            )
+          })}
         </div>
       )}
     </Screen>

@@ -43,6 +43,9 @@ export type TelegramWebApp = {
   onEvent(event: 'themeChanged' | 'viewportChanged' | 'backButtonClicked', cb: () => void): void
   offEvent(event: 'themeChanged' | 'viewportChanged' | 'backButtonClicked', cb: () => void): void
   openTelegramLink(url: string): void
+  setHeaderColor?(color: string): void
+  setBackgroundColor?(color: string): void
+  setBottomBarColor?(color: string): void
 }
 
 declare global {
@@ -81,24 +84,19 @@ export function ready(): void {
   webapp?.expand()
 }
 
-// Mirror Telegram theme colors onto CSS custom properties consumed by @theme tokens.
+// The app has a fixed dark brand palette (index.css). Paint Telegram's own
+// chrome (header, background, bottom bar) to match so the frame is seamless.
+export const BRAND_BG = '#0a0b0d'
 export function applyTheme(): void {
-  const params = webapp?.themeParams ?? {}
-  const root = document.documentElement
-  const map: Record<string, string | undefined> = {
-    '--tg-theme-bg-color': params.bg_color,
-    '--tg-theme-text-color': params.text_color,
-    '--tg-theme-hint-color': params.hint_color,
-    '--tg-theme-link-color': params.link_color,
-    '--tg-theme-button-color': params.button_color,
-    '--tg-theme-button-text-color': params.button_text_color,
-    '--tg-theme-secondary-bg-color': params.secondary_bg_color,
+  document.documentElement.style.colorScheme = 'dark'
+  if (!webapp) return
+  const paint = (fn: ((color: string) => void) | undefined, minVersion: string) => {
+    if (!fn || !webapp.isVersionAtLeast(minVersion)) return
+    try { fn.call(webapp, BRAND_BG) } catch { /* older clients reject custom colors */ }
   }
-  for (const [key, value] of Object.entries(map)) {
-    if (value) root.style.setProperty(key, value)
-    else root.style.removeProperty(key)
-  }
-  root.style.colorScheme = webapp?.colorScheme ?? 'light'
+  paint(webapp.setHeaderColor, '6.1')
+  paint(webapp.setBackgroundColor, '6.1')
+  paint(webapp.setBottomBarColor, '7.10')
 }
 
 export function onThemeChanged(cb: () => void): () => void {

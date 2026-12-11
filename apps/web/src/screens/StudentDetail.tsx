@@ -5,8 +5,9 @@ import type { Charge, Payment, Student } from '@denotika/contracts'
 import { parseSom, formatSom, reversalInput, validateAllocations } from '@denotika/contracts'
 import { api, idemKey, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Chip, Empty, ErrorState, Field, Input, Loading, Money, Row, Screen, Select, SectionTitle, Sheet } from '../ui.tsx'
-import { formatDateDisplay } from '../lib/format.ts'
+import { Check, Link2, Wallet } from 'lucide-react'
+import { Avatar, Button, Card, Chip, Empty, ErrorState, Eyebrow, Field, Input, Loading, Screen, Segmented, SectionTitle, Sheet } from '../ui.tsx'
+import { formatDateDisplay, somInputValue } from '../lib/format.ts'
 import { haptic, openTelegramLink, useBackButton } from '../lib/telegram.ts'
 
 // Quick-pay allocates a som amount to one or more open charges. Allocation is
@@ -24,6 +25,8 @@ export function StudentDetail() {
   const [error, setError] = useState('')
   const [inviteLink, setInviteLink] = useState('')
   const [copied, setCopied] = useState(false)
+  const [payOpen, setPayOpen] = useState(false)
+  const [receipt, setReceipt] = useState<{ amount: string; method: 'cash' | 'card_transfer' } | null>(null)
 
   const student = useQuery({ queryKey: ['student', coachId, id], queryFn: () => api<{ data: Student }>('GET', `/students/${id}`) })
   const charges = useQuery({ queryKey: ['charges', coachId, id], queryFn: () => api<Page<Charge>>('GET', `/charges?student_id=${id}`) })
@@ -39,10 +42,13 @@ export function StudentDetail() {
         .filter(c => (amounts[c.id] ?? '').trim() !== '')
         .map(c => ({ chargeId: c.id, amount_minor: parseSom(amounts[c.id].trim()) }))
       validateAllocations(allocations.map(a => ({ chargeId: a.chargeId, amount: a.amount_minor })), balances)
+      const total = allocations.reduce((sum, a) => sum + BigInt(a.amount_minor), 0n).toString()
       return api('POST', '/payments', { method, allocations: allocations.map(a => ({ charge_id: a.chargeId, amount_minor: a.amount_minor })) }, idemKey())
+        .then(() => total)
     },
-    onSuccess: () => {
+    onSuccess: total => {
       haptic('success'); setAmounts({}); setError('')
+      setReceipt({ amount: total, method })
       void queryClient.invalidateQueries({ queryKey: ['charges', coachId, id] })
       void queryClient.invalidateQueries({ queryKey: ['student', coachId, id] })
       void queryClient.invalidateQueries({ queryKey: ['payments', coachId] })
@@ -79,80 +85,125 @@ export function StudentDetail() {
   if (student.isError) return <Screen title="Xatolik"><ErrorState message={(student.error as Error).message} /></Screen>
   const data = student.data?.data
 
+  const balance = BigInt(data?.balance_minor ?? '0')
+  const overdue = BigInt(data?.overdue_minor ?? '0')
+  const closePay = () => { setPayOpen(false); setReceipt(null); setError('') }
+
   return (
-    <Screen title={data?.full_name ?? 'O‘quvchi'} subtitle={data?.plan_name ?? undefined}>
-      <Card>
-        <Row label="Jami qarz" value={<Money value={data?.balance_minor ?? '0'} />} tone={BigInt(data?.balance_minor ?? '0') > 0n ? 'danger' : 'success'} />
-        <Row label="Muddati o‘tgan" value={<Money value={data?.overdue_minor ?? '0'} />} tone="danger" />
-        <Row label="Keyingi to‘lov" value={data?.next_due ? formatDateDisplay(data.next_due) : '—'} />
-        <p className="mt-1 text-xs text-hint">Ota-ona: {data?.parent_name || '—'} · {data?.parent_phone}</p>
-      </Card>
+    <div className="safe-top min-h-full">
+      <div className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
+        <header className="pop-in flex items-center gap-3.5">
+          <Avatar name={data?.full_name ?? '?'} size={60} />
+          <div className="min-w-0">
+            <h1 className="display truncate text-[1.6rem] leading-[1.05]">{data?.full_name ?? 'O‘quvchi'}</h1>
+            <p className="mt-1 truncate text-sm text-hint">{[data?.group_name, data?.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
+          </div>
+        </header>
 
-      <section>
-        <SectionTitle>Ota-ona ulanishi</SectionTitle>
-        <Card className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-sm text-hint">{data?.connection_status === 'linked' ? 'Ota-ona bot orqali ulangan — hisobni ko‘ra oladi.' : 'Ota-ona hali ulanmagan — eslatmalar bormaydi.'}</p>
-          {data?.connection_status === 'linked'
-            ? <Chip tone="success">Ulangan</Chip>
-            : <Button variant="ghost" loading={invite.isPending} onClick={() => invite.mutate()}>Ulash</Button>}
-        </Card>
-      </section>
+        <div className="stagger space-y-4">
+          <Card className="space-y-3.5 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <Eyebrow>Joriy qarz</Eyebrow>
+              {balance <= 0n ? <Chip tone="success">Yopilgan</Chip> : overdue > 0n ? <Chip tone="danger">Muddati o‘tgan</Chip> : <Chip>Kutilmoqda</Chip>}
+            </div>
+            <p className="flex items-baseline gap-2">
+              <span className={`num text-[2.6rem] leading-none ${balance > 0n ? 'text-danger' : 'text-accent'}`}>{formatSom(data?.balance_minor ?? '0')}</span>
+              <span className="text-sm font-semibold text-hint">so‘m</span>
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
+              <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(data?.overdue_minor ?? '0')}</p></div>
+              <div className="rounded-xl bg-surface px-3 py-2.5">Keyingi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{data?.next_due ? formatDateDisplay(data.next_due) : '—'}</p></div>
+            </div>
+            <p className="truncate text-xs text-hint">Ota-ona: {data?.parent_name || '—'} · {data?.parent_phone}</p>
+          </Card>
 
-      <section>
-        <SectionTitle>To‘lov qabul qilish</SectionTitle>
-        {openCharges.length === 0 ? (
-          <Empty title="Ochiq qarzdorlik yo‘q" hint="Barcha hisoblar to‘liq yopilgan." />
+          <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
+            <Button full disabled={openCharges.length === 0} onClick={() => { setReceipt(null); setError(''); setPayOpen(true) }}>
+              <Wallet size={18} aria-hidden="true" />To‘lov olish
+            </Button>
+            {data?.connection_status === 'linked'
+              ? <div className="flex min-h-12 items-center justify-center gap-2 rounded-[14px] border border-border-strong bg-card text-sm font-semibold text-accent"><Check size={18} aria-hidden="true" />Ulangan</div>
+              : <Button full variant="ghost" loading={invite.isPending} onClick={() => invite.mutate()}><Link2 size={18} aria-hidden="true" />Ulash</Button>}
+          </div>
+          {data?.connection_status !== 'linked' && (
+            <p className="-mt-1 px-1 text-xs text-hint">Ota-ona hali ulanmagan — eslatmalar bormaydi.</p>
+          )}
+          {error && !payOpen && <ErrorState message={error} />}
+
+          <section>
+            <SectionTitle>To‘lovlar tarixi</SectionTitle>
+            {studentPayments.length === 0 ? <Empty title="To‘lovlar yo‘q" /> : (
+              <div className="space-y-2">
+                {studentPayments.map(payment => (
+                  <Card key={payment.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                    <div className="min-w-0">
+                      <span className={`num text-[0.95rem] ${payment.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(payment.amount_minor)}</span>
+                      <p className="text-xs text-hint">{payment.method === 'cash' ? 'Naqd' : 'Karta'} · {new Date(payment.received_at).toLocaleDateString('uz')}</p>
+                    </div>
+                    {payment.reversed_at ? <Chip tone="danger">Bekor qilingan</Chip>
+                      : <Button variant="ghost" onClick={() => reverse.mutate(payment.id)} disabled={reverse.isPending}>Bekor</Button>}
+                  </Card>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <Sheet open={payOpen} onClose={closePay} title={receipt ? 'Qabul qilindi' : 'To‘lov qabul qilish'}>
+        {receipt ? (
+          <div className="flex flex-col items-center gap-3 pt-2 pb-1 text-center">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-accent" style={{ animation: 'pop-scale 0.5s var(--ease-smooth) both' }}>
+              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="var(--color-bg)" strokeWidth="3" strokeLinecap="square" aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="30" style={{ animation: 'tick-draw 0.4s 0.25s ease both' }} />
+              </svg>
+            </span>
+            <p className="num text-3xl">{formatSom(receipt.amount)} <span className="text-base text-hint">so‘m</span></p>
+            <p className="text-sm text-hint">{receipt.method === 'cash' ? 'Naqd' : 'Karta o‘tkazmasi'} · {data?.full_name}</p>
+            <Button full variant="ghost" onClick={closePay}>Yopish</Button>
+          </div>
         ) : (
-          <Card>
-            <div className="space-y-3">
-              {openCharges.map(charge => (
-                <Field key={charge.id} label={`${charge.title} · ${formatDateDisplay(charge.due_date)}`} hint={`Qoldiq: ${formatSom(charge.balance_minor)} so‘m`}>
+          <div className="space-y-4">
+            {openCharges.map(charge => (
+              <Field key={charge.id} label={`${charge.title} · ${formatDateDisplay(charge.due_date)}`} hint={`Qoldiq: ${formatSom(charge.balance_minor)} so‘m`}>
+                <div className="flex gap-2">
                   <Input
                     inputMode="decimal"
                     placeholder="0"
                     value={amounts[charge.id] ?? ''}
                     onChange={e => setAmounts(prev => ({ ...prev, [charge.id]: e.target.value }))}
                   />
-                </Field>
-              ))}
-              <Field label="Usul">
-                <Select value={method} onChange={v => setMethod(v as typeof method)} title="Usul"
-                  options={[{ value: 'cash', label: 'Naqd' }, { value: 'card_transfer', label: 'Karta o‘tkazmasi' }]} />
-              </Field>
-              {error && <ErrorState message={error} />}
-              <Button full loading={pay.isPending} onClick={() => pay.mutate()}>To‘lovni qabul qilish</Button>
-            </div>
-          </Card>
-        )}
-      </section>
-
-      <section>
-        <SectionTitle>So‘nggi to‘lovlar</SectionTitle>
-        {studentPayments.length === 0 ? <Empty title="To‘lovlar yo‘q" /> : (
-          <div className="space-y-2">
-            {studentPayments.map(payment => (
-              <Card key={payment.id} className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <Money value={payment.amount_minor} className="font-semibold" />
-                  <p className="text-xs text-hint">{payment.method === 'cash' ? 'Naqd' : 'Karta'} · {new Date(payment.received_at).toLocaleDateString('uz')}</p>
+                  <button
+                    type="button"
+                    onClick={() => { haptic('selection'); setAmounts(prev => ({ ...prev, [charge.id]: somInputValue(charge.balance_minor) })) }}
+                    className="press min-h-[50px] shrink-0 rounded-[14px] border border-border-strong bg-surface px-3.5 text-sm font-semibold"
+                  >
+                    To‘liq
+                  </button>
                 </div>
-                {payment.reversed_at ? <Chip tone="danger">Bekor</Chip>
-                  : <Button variant="ghost" onClick={() => reverse.mutate(payment.id)} disabled={reverse.isPending}>Bekor</Button>}
-              </Card>
+              </Field>
             ))}
+            <Segmented
+              label="To‘lov usuli"
+              value={method}
+              onChange={setMethod}
+              options={[{ value: 'cash', label: 'Naqd' }, { value: 'card_transfer', label: 'Karta o‘tkazmasi' }]}
+            />
+            {error && <ErrorState message={error} />}
+            <Button full loading={pay.isPending} onClick={() => pay.mutate()}>Tasdiqlash</Button>
           </div>
         )}
-      </section>
+      </Sheet>
 
       <Sheet open={!!inviteLink} onClose={() => setInviteLink('')} title="Ulash havolasi">
         <p className="text-sm text-hint">Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.</p>
-        <Card className="mt-3 break-all p-3 text-xs text-hint">{inviteLink}</Card>
+        <Card className="mt-3 break-all bg-bg p-3 text-xs text-hint">{inviteLink}</Card>
         <div className="mt-3 flex gap-2">
           <Button full variant="ghost" onClick={copyLink}>{copied ? 'Nusxalandi' : 'Nusxalash'}</Button>
-          <Button full onClick={() => openTelegramLink(inviteLink)}>Telegramda ochish</Button>
+          <Button full onClick={() => openTelegramLink(inviteLink)}>Ochish</Button>
         </div>
       </Sheet>
-    </Screen>
+    </div>
   )
 }
 

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api.ts'
-import { Button, Card, Screen, Spinner } from '../ui.tsx'
+import { Button, Card, Logo, Screen, Spinner } from '../ui.tsx'
 import { openBotChat } from '../lib/telegram.ts'
 
 // Contact-share is the sole verification: the coach shares their own contact with
@@ -22,6 +22,7 @@ export function Verify() {
 
   return (
     <Screen title="Telefon raqamingiz" subtitle="Hisobingizni tasdiqlash uchun botga telefon raqamingizni ulashing.">
+      <div className="flex justify-center py-3"><Logo size={88} animated label="Denotika" /></div>
       <Card>
         <div className="space-y-3">
           <p className="text-sm opacity-70">

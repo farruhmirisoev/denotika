@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { parseSom, profileInput } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, ErrorState, Field, Input, Screen } from '../ui.tsx'
+import { Button, Card, ErrorState, Field, Input, Logo, Screen } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
 
 // First-run coach profile. Saving creates the coach's first context, after
@@ -37,6 +37,7 @@ export function Onboarding() {
 
   return (
     <Screen title="Xush kelibsiz" subtitle={firstName ? `${firstName}, profilingizni to‘ldiring` : 'Profilingizni to‘ldiring'}>
+      <div className="flex justify-center py-3"><Logo size={88} animated label="Denotika" /></div>
       <Card>
         <form
           className="space-y-3"

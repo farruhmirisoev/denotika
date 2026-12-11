@@ -3,8 +3,8 @@ import { Bell, Home, Trophy, Users } from 'lucide-react'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
 import { useEffect } from 'react'
 import { AuthProvider, useAuth } from './session.tsx'
-import { applyTheme, onThemeChanged, useBackButton } from './lib/telegram.ts'
-import { Card, Loading, ErrorState, Screen } from './ui.tsx'
+import { applyTheme, haptic, onThemeChanged, useBackButton } from './lib/telegram.ts'
+import { Card, ErrorState, Logo, Screen, Splash, Wordmark } from './ui.tsx'
 import { Verify } from './screens/Verify.tsx'
 import { Onboarding } from './screens/Onboarding.tsx'
 import { ContextPicker } from './screens/ContextPicker.tsx'
@@ -31,13 +31,15 @@ const routerBase = (() => {
 
 function NotTelegram() {
   return (
-    <Screen title="Murabbiy">
-      <Card>
+    <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 text-center">
+      <Logo size={96} animated label="Denotika" />
+      <Wordmark className="text-[1.8rem]" />
+      <Card className="max-w-sm">
         <p className="text-sm text-hint">
           Bu ilova Telegram ichida ishlaydi. Davom etish uchun uni Telegram orqali oching.
         </p>
       </Card>
-    </Screen>
+    </div>
   )
 }
 
@@ -55,8 +57,8 @@ function CoachShell() {
   return (
     <>
       <Outlet />
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-stretch justify-around">
+      <nav className="fixed inset-x-0 bottom-0 z-10 px-4 pb-[max(env(safe-area-inset-bottom),16px)]" aria-label="Asosiy bo‘limlar">
+        <div className="mx-auto flex max-w-md items-center justify-between gap-1 rounded-[24px] border border-border-strong bg-surface/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           {tabs.map(tab => {
             const Icon = tab.icon
             return (
@@ -64,15 +66,16 @@ function CoachShell() {
                 key={tab.to}
                 to={tab.to}
                 end={tab.end}
+                aria-label={tab.label}
+                onClick={() => haptic('selection')}
                 className={({ isActive }) =>
-                  `relative flex flex-1 flex-col items-center gap-1 px-1 py-2.5 text-[0.68rem] font-semibold transition-colors ${isActive ? 'text-accent' : 'text-hint'}`
+                  `press flex min-h-12 items-center justify-center gap-2 rounded-[18px] text-[0.8rem] font-bold transition-[background-color,color,flex-grow] duration-300 ${isActive ? 'flex-[1.9] bg-accent px-3 text-accent-text' : 'flex-1 text-hint'}`
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <span className={`absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent transition-opacity ${isActive ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" />
-                    <Icon size={21} strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />
-                    <span>{tab.label}</span>
+                    <Icon size={isActive ? 18 : 21} strokeWidth={isActive ? 2.5 : 2} aria-hidden="true" />
+                    {isActive && <span className="truncate">{tab.label}</span>}
                   </>
                 )}
               </NavLink>
@@ -90,7 +93,7 @@ function Gate() {
     case 'not-telegram':
       return <NotTelegram />
     case 'loading':
-      return <Loading />
+      return <Splash />
     case 'error':
       return <Screen title="Xatolik"><ErrorState message="Sessiyani ochib bo‘lmadi. Qayta urinib ko‘ring." /></Screen>
     case 'contact_required':
@@ -103,7 +106,7 @@ function Gate() {
       // coachId present is handled by Root's router; here only the picker remains.
       return <ContextPicker coaches={coaches} />
     default:
-      return <Loading />
+      return <Splash />
   }
 }
 
