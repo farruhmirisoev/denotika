@@ -21,7 +21,9 @@ export function useRealtimeSync(enabled: boolean): void {
     let pollTimer: number | undefined
     let disposed = false
 
-    const invalidate = () => { void queryClient.invalidateQueries() }
+    // Never refetch ['session']: that re-runs POST /auth/session, which is
+    // rate-limited server-side (30/hour) and would lock the user out.
+    const invalidate = () => { void queryClient.invalidateQueries({ predicate: q => q.queryKey[0] !== 'session' }) }
     const startPolling = () => { pollTimer ??= window.setInterval(invalidate, 15_000) }
     const stopPolling = () => { if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined } }
 

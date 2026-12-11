@@ -40,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryKey: ['session'],
     enabled: isTelegram && !!initData,
     retry: false,
+    staleTime: Infinity,
     queryFn: () => bootstrapSession(startParam || undefined) as Promise<Bootstrap>,
   })
 
