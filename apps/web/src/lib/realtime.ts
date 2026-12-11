@@ -36,15 +36,22 @@ export function useRealtimeSync(enabled: boolean): void {
           auth: { persistSession: false, autoRefreshToken: false },
           realtime: { params: { apikey: SUPABASE_ANON_KEY } },
         })
+        // setAuth pushes the fresh token to the joined channel, so a refresh
+        // only resubscribes when the topic changed (client.channel() returns
+        // the existing channel for a known topic and it cannot subscribe twice).
         await client.realtime.setAuth(token)
         if (disposed) return
-        channel?.unsubscribe()
-        channel = client.channel(topic, { config: { private: true } })
-        channel.on('broadcast', { event: 'invalidate' }, invalidate)
-        channel.subscribe(status => {
-          if (status === 'SUBSCRIBED') stopPolling()
-          else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') startPolling()
-        })
+        if (channel?.topic !== `realtime:${topic}`) {
+          if (channel) await client.removeChannel(channel)
+          const current = client.channel(topic, { config: { private: true } })
+          channel = current
+          current.on('broadcast', { event: 'invalidate' }, invalidate)
+          current.subscribe(status => {
+            if (disposed || channel !== current) return
+            if (status === 'SUBSCRIBED') stopPolling()
+            else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') startPolling()
+          })
+        }
         refreshTimer = window.setTimeout(() => { void connect() }, 4 * 60_000)
       } catch {
         if (!disposed) startPolling()
