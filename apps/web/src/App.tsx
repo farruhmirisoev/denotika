@@ -1,23 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Bell, Home, Trophy, Users } from 'lucide-react'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { AuthProvider, useAuth } from './session.tsx'
 import { applyTheme, haptic, onThemeChanged, useBackButton } from './lib/telegram.ts'
-import { Card, ErrorState, Logo, Screen, Splash, Wordmark } from './ui.tsx'
-import { Verify } from './screens/Verify.tsx'
-import { Onboarding } from './screens/Onboarding.tsx'
-import { ContextPicker } from './screens/ContextPicker.tsx'
+import { Card, ErrorState, Loading, Logo, Screen, Splash, Wordmark } from './ui.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
-import { Students } from './screens/Students.tsx'
-import { StudentDetail } from './screens/StudentDetail.tsx'
-import { Collections } from './screens/Collections.tsx'
-import { Reminders } from './screens/Reminders.tsx'
-import { Plans } from './screens/Plans.tsx'
-import { Groups } from './screens/Groups.tsx'
-import { GroupDetail } from './screens/GroupDetail.tsx'
-import { ParentView } from './screens/Parent.tsx'
 import { useRealtimeSync } from './lib/realtime.ts'
+
+// Route-level code splitting: the coach lands on the Dashboard (kept in the
+// entry chunk); every other screen loads on first visit.
+const Verify = lazy(() => import('./screens/Verify.tsx').then(m => ({ default: m.Verify })))
+const Onboarding = lazy(() => import('./screens/Onboarding.tsx').then(m => ({ default: m.Onboarding })))
+const ContextPicker = lazy(() => import('./screens/ContextPicker.tsx').then(m => ({ default: m.ContextPicker })))
+const Students = lazy(() => import('./screens/Students.tsx').then(m => ({ default: m.Students })))
+const StudentDetail = lazy(() => import('./screens/StudentDetail.tsx').then(m => ({ default: m.StudentDetail })))
+const Collections = lazy(() => import('./screens/Collections.tsx').then(m => ({ default: m.Collections })))
+const Reminders = lazy(() => import('./screens/Reminders.tsx').then(m => ({ default: m.Reminders })))
+const Plans = lazy(() => import('./screens/Plans.tsx').then(m => ({ default: m.Plans })))
+const Groups = lazy(() => import('./screens/Groups.tsx').then(m => ({ default: m.Groups })))
+const GroupDetail = lazy(() => import('./screens/GroupDetail.tsx').then(m => ({ default: m.GroupDetail })))
+const ParentView = lazy(() => import('./screens/Parent.tsx').then(m => ({ default: m.ParentView })))
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: 1 } },
@@ -56,7 +59,9 @@ function CoachShell() {
   useRealtimeSync(true)
   return (
     <>
-      <Outlet />
+      <Suspense fallback={<Loading />}>
+        <Outlet />
+      </Suspense>
       <nav className="fixed inset-x-0 bottom-0 z-10 px-4 pb-[max(env(safe-area-inset-bottom),16px)]" aria-label="Asosiy bo‘limlar">
         <div className="mx-auto flex max-w-md items-center justify-between gap-1 rounded-[24px] border border-border-strong bg-surface/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           {tabs.map(tab => {
@@ -141,7 +146,9 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={routerBase}>
         <AuthProvider>
-          <Root />
+          <Suspense fallback={<Splash />}>
+            <Root />
+          </Suspense>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

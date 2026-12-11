@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import { api } from './api.ts'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -31,6 +31,9 @@ export function useRealtimeSync(enabled: boolean): void {
       clearTimeout(refreshTimer)
       try {
         const { token, topic } = await api<{ token: string; topic: string }>('POST', '/realtime/token')
+        if (disposed) return
+        // supabase-js is ~60 kB gzip: load it only once realtime is actually used.
+        const { createClient } = await import('@supabase/supabase-js')
         if (disposed) return
         client ??= createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
           auth: { persistSession: false, autoRefreshToken: false },

@@ -1,5 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
-import { formatSom } from '@denotika/contracts'
+import { formatSom } from '@denotika/contracts/money'
 import { haptic } from './lib/telegram.ts'
 import { Logo } from './ui/Logo.tsx'
 
