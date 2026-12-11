@@ -53,6 +53,8 @@ export function StudentDetail() {
       void queryClient.invalidateQueries({ queryKey: ['student', coachId, id] })
       void queryClient.invalidateQueries({ queryKey: ['payments', coachId] })
       void queryClient.invalidateQueries({ queryKey: ['dashboard', coachId] })
+      void queryClient.invalidateQueries({ queryKey: ['debtors', coachId] })
+      void queryClient.invalidateQueries({ queryKey: ['students', coachId] })
     },
     onError: e => { setError(message(e)); haptic('error') },
   })
@@ -63,7 +65,13 @@ export function StudentDetail() {
       if (!parsed.success) throw new Error('Bekor qilish sababi yaroqsiz')
       return api('POST', `/payments/${paymentId}/reversal`, parsed.data, idemKey())
     },
-    onSuccess: () => { haptic('success'); void queryClient.invalidateQueries({ queryKey: ['charges', coachId, id] }); void queryClient.invalidateQueries({ queryKey: ['payments', coachId] }) },
+    onSuccess: () => {
+      haptic('success')
+      // A reversal reopens debt: refresh the balance card and dashboard too.
+      for (const queryKey of [['charges', coachId, id], ['student', coachId, id], ['payments', coachId], ['dashboard', coachId], ['debtors', coachId], ['students', coachId]]) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
+    },
     onError: e => { setError(message(e)); haptic('error') },
   })
 
@@ -213,7 +221,9 @@ function message(error: unknown): string {
     INVALID_AMOUNT: 'Noto‘g‘ri summa',
     EMPTY_ALLOCATIONS: 'Kamida bitta hisobga summa kiriting',
     IDEMPOTENCY_CONFLICT: 'Bu amal allaqachon bajarilgan',
+    INVALID_ALLOCATION: 'Summani to‘g‘ri kiriting (masalan 450000)',
   }
-  const code = (error as { code?: string }).code ?? ''
+  // Server errors carry .code; client-side validateAllocations throws Error(code).
+  const code = (error as { code?: string }).code ?? (error as Error).message
   return map[code] ?? (error as Error).message
 }
