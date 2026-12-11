@@ -42,6 +42,17 @@ PGlite and is exercised by `supabase/tests/database/queues.test.sql` (pgTAP) on 
 supabase test db
 ```
 
+Browser e2e (Playwright) runs the Mini App against the Vite dev server with the
+Telegram SDK and the REST API mocked in-page (`e2e/mock.ts`), so it needs no
+Supabase project or bot. It covers coach, parent, contact-verification and
+onboarding journeys plus a 320 px no-overflow check on every screen:
+
+```bash
+npx playwright install chromium   # once
+npm run test:e2e
+PW_CHANNEL=chrome npm run test:e2e   # or reuse the installed Google Chrome
+```
+
 ## Security model (summary)
 
 - Raw `initData` is HMAC-validated on every request (key `WebAppData`, data = bot token);

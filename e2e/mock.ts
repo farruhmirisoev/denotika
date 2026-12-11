@@ -1,0 +1,232 @@
+import { test as base, expect, type Page, type Route } from '@playwright/test'
+
+// In-memory stand-in for the Denotika API (functions/v1/api) and the Telegram
+// WebApp SDK. State is per test; every request is recorded so specs can assert
+// on exact payloads (minor units as decimal strings, idempotency keys, …).
+
+export type Scenario = 'coach' | 'parent' | 'contact_required' | 'onboarding'
+
+type Json = Record<string, unknown>
+type Recorded = { method: string; path: string; query: URLSearchParams; body: Json | null; headers: Record<string, string> }
+type Reply = { status: number; json: unknown }
+
+export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+export const som = (n: number) => String(n * 100)
+
+const COACH_ID = uuid(1)
+const GROUP_U12 = uuid(11)
+const GROUP_U14 = uuid(12)
+const PLAN_ID = uuid(21)
+
+type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean }
+type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' }
+type MPayment = { id: string; student_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; allocations: { charge_id: string; amount_minor: string }[] }
+
+export class MockApi {
+  readonly requests: Recorded[] = []
+  readonly unmocked: string[] = []
+  linkStatus: 'pending' | 'active' = 'pending'
+  onboarded = false
+  private seq = 1000
+
+  students: MStudent[] = [
+    { id: uuid(101), full_name: 'Jasur Nazarov', group: 'U-12', group_id: GROUP_U12, parent_phone: '+998901234567', parent_name: 'Nodira', linked: false },
+    { id: uuid(102), full_name: 'Dilnoza Rahimova', group: 'U-12', group_id: GROUP_U12, parent_phone: '+998901112233', parent_name: 'Akmal', linked: true },
+    { id: uuid(103), full_name: 'Madina Aliyeva', group: 'U-14', group_id: GROUP_U14, parent_phone: '+998907654321', parent_name: 'Zarina', linked: false },
+    { id: uuid(104), full_name: 'Bekzod Sobirov', group: 'U-14', group_id: GROUP_U14, parent_phone: '+998935550011', parent_name: '', linked: false },
+  ]
+  charges: MCharge[] = [
+    { id: uuid(201), student_id: uuid(101), title: 'Dekabr · oylik', amount_minor: som(450_000), balance_minor: som(450_000), due_date: '2026-12-08', kind: 'subscription' },
+    { id: uuid(202), student_id: uuid(103), title: 'Dekabr · oylik', amount_minor: som(500_000), balance_minor: som(500_000), due_date: '2026-12-05', kind: 'subscription' },
+    { id: uuid(203), student_id: uuid(103), title: 'Viloyat turniri', amount_minor: som(200_000), balance_minor: som(200_000), due_date: '2026-12-01', kind: 'collection' },
+    { id: uuid(204), student_id: uuid(102), title: 'Dekabr · oylik', amount_minor: som(450_000), balance_minor: '0', due_date: '2026-12-08', kind: 'subscription' },
+  ]
+  payments: MPayment[] = [
+    { id: uuid(301), student_id: uuid(102), amount_minor: som(450_000), method: 'card_transfer', received_at: '2026-12-02T09:00:00Z', reversed_at: null, allocations: [{ charge_id: uuid(204), amount_minor: som(450_000) }] },
+  ]
+
+  constructor(readonly scenario: Scenario) {}
+
+  coach() {
+    return { id: COACH_ID, full_name: 'Sardor Karimov', city: 'Toshkent', sport: 'Kurash', timezone: 'Asia/Tashkent', monthly_price_minor: som(450_000) }
+  }
+
+  balance(studentId: string): bigint {
+    return this.charges.filter(c => c.student_id === studentId).reduce((sum, c) => sum + BigInt(c.balance_minor), 0n)
+  }
+
+  studentDto(s: MStudent) {
+    const balance = this.balance(s.id)
+    return {
+      id: s.id, coach_id: COACH_ID, full_name: s.full_name, phone: null, parent_phone: s.parent_phone,
+      parent_name: s.parent_name, relationship: 'guardian', notes: '', archived_at: null,
+      balance_minor: balance.toString(), overdue_minor: balance.toString(),
+      next_due: '2027-01-08', group_name: s.group, plan_name: 'Oylik', connection_status: s.linked ? 'linked' : 'pending',
+    }
+  }
+
+  paymentDto(p: MPayment) {
+    const student = this.students.find(s => s.id === p.student_id)
+    return { id: p.id, student_id: p.student_id, full_name: student?.full_name ?? '', amount_minor: p.amount_minor, method: p.method, received_at: p.received_at, reversed_at: p.reversed_at }
+  }
+
+  last(method: string, path: string | RegExp): Recorded | undefined {
+    return [...this.requests].reverse().find(r => r.method === method && (typeof path === 'string' ? r.path === path : path.test(r.path)))
+  }
+
+  private session() {
+    const base = { token: 'test-session-token', user_id: uuid(900), session_id: uuid(901), first_name: 'Sardor', phone: '+998900000000' }
+    if (this.scenario === 'contact_required' && this.linkStatus !== 'active') return { ...base, status: 'contact_required', contexts: [], phone: null }
+    if (this.scenario === 'parent') return { ...base, status: 'active', contexts: [], first_name: 'Nodira' }
+    if (this.scenario === 'onboarding' && !this.onboarded) return { ...base, status: 'active', contexts: [] }
+    return { ...base, status: 'active', contexts: [this.coach()] }
+  }
+
+  handle(method: string, path: string, body: Json | null, query = new URLSearchParams()): Reply {
+    const ok = (json: unknown, status = 200): Reply => ({ status, json })
+    const fail = (status: number, code: string, message: string): Reply => ({ status, json: { error: { code, message }, request_id: 'test' } })
+    const key = `${method} ${path}`
+
+    switch (key) {
+      case 'POST /auth/session': return ok(this.session())
+      case 'DELETE /auth/session': return ok({})
+      case 'GET /auth/link-status': return ok({ status: this.linkStatus, phone: this.linkStatus === 'active' ? '+998900000000' : null })
+      case 'PATCH /profile': this.onboarded = true; return ok({ data: this.coach() })
+      case 'POST /realtime/token': return fail(503, 'UNAVAILABLE', 'realtime disabled in e2e')
+      case 'GET /parent/me': {
+        if (this.scenario !== 'parent') return ok({ data: [] })
+        return ok({ data: [this.studentDto(this.students[0])] })
+      }
+      case 'GET /dashboard': {
+        const balances = this.students.map(s => this.balance(s.id))
+        const collected = this.payments.filter(p => !p.reversed_at).reduce((sum, p) => sum + BigInt(p.amount_minor), 0n)
+        const arrears = balances.reduce((sum, b) => sum + b, 0n)
+        return ok({ data: {
+          collected_minor: collected.toString(), expected_minor: som(1_200_000), debt_minor: arrears.toString(), total_arrears_minor: arrears.toString(),
+          debtor_count: balances.filter(b => b > 0n).length, student_count: this.students.length,
+          paid_count: balances.filter(b => b === 0n).length, active_collections: 1,
+        } })
+      }
+      case 'GET /dashboard/debtors':
+        return ok({ data: this.students.filter(s => this.balance(s.id) > 0n).map(s => ({ id: s.id, full_name: s.full_name, overdue_minor: this.balance(s.id).toString(), next_due: '2026-12-08' })) })
+      case 'GET /students': return ok({ data: this.students.map(s => this.studentDto(s)) })
+      case 'POST /students': {
+        const id = uuid(++this.seq)
+        const groupName = body?.group_id === GROUP_U12 ? 'U-12' : body?.group_id === GROUP_U14 ? 'U-14' : ''
+        this.students.push({ id, full_name: String(body?.full_name), group: groupName, group_id: (body?.group_id as string | null) ?? null, parent_phone: String(body?.parent_phone), parent_name: String(body?.parent_name ?? ''), linked: false })
+        return ok({ data: { id } }, 201)
+      }
+      case 'GET /groups': return ok({ data: [
+        { id: GROUP_U12, name: 'U-12', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U12).length },
+        { id: GROUP_U14, name: 'U-14', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U14).length },
+      ] })
+      case 'GET /plans': return ok({ data: [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
+      case 'GET /payments': return ok({ data: this.payments.map(p => this.paymentDto(p)) })
+      case 'POST /payments': {
+        const allocations = (body?.allocations ?? []) as { charge_id: string; amount_minor: string }[]
+        if (allocations.length === 0) return fail(422, 'EMPTY_ALLOCATIONS', 'no allocations')
+        for (const a of allocations) {
+          const charge = this.charges.find(c => c.id === a.charge_id)
+          if (!charge) return fail(404, 'NOT_FOUND', 'charge')
+          if (BigInt(a.amount_minor) > BigInt(charge.balance_minor)) return fail(409, 'OVERPAYMENT', 'overpayment')
+        }
+        for (const a of allocations) {
+          const charge = this.charges.find(c => c.id === a.charge_id)!
+          charge.balance_minor = (BigInt(charge.balance_minor) - BigInt(a.amount_minor)).toString()
+        }
+        const first = this.charges.find(c => c.id === allocations[0].charge_id)!
+        const total = allocations.reduce((sum, a) => sum + BigInt(a.amount_minor), 0n)
+        const payment: MPayment = { id: uuid(++this.seq), student_id: first.student_id, amount_minor: total.toString(), method: body?.method as MPayment['method'], received_at: '2026-12-11T10:00:00Z', reversed_at: null, allocations }
+        this.payments.unshift(payment)
+        return ok({ data: this.paymentDto(payment) }, 201)
+      }
+      case 'POST /invites': return ok({ link: 'https://t.me/denotika_test_bot?start=inv_e2e' }, 201)
+      case 'GET /collections': return ok({ data: [{ id: uuid(401), title: 'Respublika turniri', kind: 'tournament', due_date: '2026-12-20', amount_minor: som(200_000), total_minor: som(800_000), collected_minor: som(200_000), student_count: 4, paid_count: 1 }] })
+      case 'GET /reminder-rules': return ok({ data: [{ id: uuid(501), days_offset: -2, local_time: '09:00', template: 'Hurmatli ota-ona, {student_name} uchun {amount_due} so‘m to‘lov {due_date} kuni.', enabled: true }] })
+      case 'GET /reminder-history': return ok({ data: [{ id: uuid(601), student_name: 'Jasur Nazarov', status: 'sent', recipient_label: 'Nodira (ona)', created_at: '2026-12-10T04:00:00Z', reason: null }] })
+    }
+
+    let m: RegExpMatchArray | null
+    if (method === 'GET' && (m = path.match(/^\/students\/([^/]+)$/))) {
+      const student = this.students.find(s => s.id === m![1])
+      return student ? ok({ data: this.studentDto(student) }) : fail(404, 'NOT_FOUND', 'student')
+    }
+    if (method === 'GET' && path === '/charges') {
+      const studentId = query.get('student_id')
+      return ok({ data: this.charges.filter(c => !studentId || c.student_id === studentId) })
+    }
+    if (method === 'POST' && (m = path.match(/^\/payments\/([^/]+)\/reversal$/))) {
+      const payment = this.payments.find(p => p.id === m![1])
+      if (!payment || payment.reversed_at) return fail(409, 'ALREADY_REVERSED', 'already reversed')
+      payment.reversed_at = '2026-12-11T11:00:00Z'
+      for (const a of payment.allocations) {
+        const charge = this.charges.find(c => c.id === a.charge_id)!
+        charge.balance_minor = (BigInt(charge.balance_minor) + BigInt(a.amount_minor)).toString()
+      }
+      return ok({ data: this.paymentDto(payment) })
+    }
+    if (method === 'GET' && (m = path.match(/^\/groups\/([^/]+)$/))) return ok({ data: { id: m[1], name: m[1] === GROUP_U12 ? 'U-12' : 'U-14', description: '' } })
+    if (method === 'GET' && (m = path.match(/^\/groups\/([^/]+)\/members$/))) return ok({ data: this.students.filter(s => s.group_id === m![1]).map(s => s.id) })
+    if (method === 'GET' && (m = path.match(/^\/me\/students\/([^/]+)\/charges$/))) return ok({ data: this.charges.filter(c => c.student_id === m![1]) })
+    if (method === 'GET' && (m = path.match(/^\/me\/students\/([^/]+)\/payments$/))) return ok({ data: this.payments.filter(p => p.student_id === m![1]).map(p => this.paymentDto(p)) })
+
+    this.unmocked.push(key)
+    return fail(404, 'NOT_MOCKED', `e2e mock has no route for ${key}`)
+  }
+
+  async install(page: Page, { telegram = true }: { telegram?: boolean } = {}) {
+    // Keep runs hermetic: no Telegram SDK or font downloads.
+    await page.route('https://telegram.org/**', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }))
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }))
+    if (telegram) {
+      await page.addInitScript(() => {
+        const calls: [string, ...unknown[]][] = []
+        const rec = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]) }
+        ;(window as unknown as { __tg: unknown }).__tg = { calls }
+        ;(window as unknown as { Telegram: unknown }).Telegram = { WebApp: {
+          initData: 'query_id=e2e&user=%7B%22id%22%3A1%7D&auth_date=1&hash=e2e',
+          initDataUnsafe: { user: { id: 1, first_name: 'Sardor' } },
+          colorScheme: 'dark', themeParams: {},
+          ready: rec('ready'), expand: rec('expand'), close: rec('close'),
+          isVersionAtLeast: () => true,
+          setHeaderColor: rec('setHeaderColor'), setBackgroundColor: rec('setBackgroundColor'), setBottomBarColor: rec('setBottomBarColor'),
+          BackButton: { isVisible: false, show: rec('BackButton.show'), hide: rec('BackButton.hide'), onClick: rec('BackButton.onClick'), offClick: rec('BackButton.offClick') },
+          HapticFeedback: { impactOccurred: rec('haptic.impact'), notificationOccurred: rec('haptic.notification'), selectionChanged: rec('haptic.selection') },
+          onEvent: rec('onEvent'), offEvent: rec('offEvent'),
+          openTelegramLink: rec('openTelegramLink'),
+        } }
+      })
+    }
+    await page.route('**/api/v1/**', async (route: Route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const path = url.pathname.replace(/^.*\/api\/v1/, '')
+      const raw = request.postData()
+      const body = raw ? (JSON.parse(raw) as Json) : null
+      this.requests.push({ method: request.method(), path, query: url.searchParams, body, headers: request.headers() })
+      const reply = this.handle(request.method(), path, body, url.searchParams)
+      await route.fulfill({ status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.json) })
+    })
+  }
+}
+
+/** Telegram SDK calls recorded by the in-page mock, e.g. ['openTelegramLink', url]. */
+export async function telegramCalls(page: Page): Promise<[string, ...unknown[]][]> {
+  return page.evaluate(() => (window as unknown as { __tg: { calls: [string, ...unknown[]][] } }).__tg.calls)
+}
+
+type Fixtures = { api: MockApi; scenario: Scenario; telegram: boolean }
+
+export const test = base.extend<Fixtures>({
+  scenario: ['coach', { option: true }],
+  telegram: [true, { option: true }],
+  api: [async ({ page, scenario, telegram }, use) => {
+    const api = new MockApi(scenario)
+    await api.install(page, { telegram })
+    await use(api)
+    // Every endpoint the UI touched must be a real, mocked API route.
+    expect(api.unmocked, 'UI called endpoints the e2e mock does not know').toEqual([])
+  }, { auto: true }],
+})
+
+export { expect }

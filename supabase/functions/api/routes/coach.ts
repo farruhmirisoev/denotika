@@ -109,7 +109,7 @@ export async function listGroups(ctx: Ctx): Promise<Response> {
   if (cursor) q = q.gt('id', cursor)
   const { data, error } = await q.order('id', { ascending: true }).limit(limit)
   if (error) dbError(error)
-  const rows = ((data ?? []) as (Row & { group_members?: { count: number }[] })[]).map(({ group_members, ...rest }) => ({ ...rest, student_count: group_members?.[0]?.count ?? 0 }))
+  const rows = ((data ?? []) as (Row & { group_members?: { count: number }[] })[]).map(({ group_members, ...rest }): Row => ({ ...rest, student_count: group_members?.[0]?.count ?? 0 }))
   const next = rows.length === limit ? String(rows[rows.length - 1].id) : null
   return json({ data: rows, next_cursor: next }, ctx)
 }

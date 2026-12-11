@@ -9,7 +9,7 @@ Deno.env.set('REMINDER_WORKER_SECRET', 'synthetic-worker-secret')
 Deno.env.set('APP_ORIGINS', 'https://app.example')
 Deno.test('API rejects missing or forged Telegram authentication before database access', async () => {
   for (const raw of ['', 'hash=' + 'a'.repeat(64) + '&auth_date=1']) {
-    const response = await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': raw } }))
+    const response = await handleApi(new Request('https://example/functions/v1/api/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': raw } }))
     assert.equal(response.status, 401)
   }
 })
@@ -45,9 +45,9 @@ Deno.test('accepts a correctly signed initData and rejects expired/future auth_d
   const now = Math.floor(Date.now() / 1000)
   const valid = await signInitData({ user, auth_date: String(now) }, token)
   // Passes Telegram auth, then fails only because no database is configured here (503, not 401).
-  assert.equal((await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': valid } }))).status, 503)
+  assert.equal((await handleApi(new Request('https://example/functions/v1/api/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': valid } }))).status, 503)
   const expired = await signInitData({ user, auth_date: String(now - 7200) }, token)
-  assert.equal((await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': expired } }))).status, 401)
+  assert.equal((await handleApi(new Request('https://example/functions/v1/api/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': expired } }))).status, 401)
   const future = await signInitData({ user, auth_date: String(now + 600) }, token)
-  assert.equal((await handleApi(new Request('https://example/api/v1/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': future } }))).status, 401)
+  assert.equal((await handleApi(new Request('https://example/functions/v1/api/auth/session', { method: 'POST', headers: { 'x-telegram-init-data': future } }))).status, 401)
 })
