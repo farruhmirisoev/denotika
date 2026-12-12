@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { groupInput, type Group } from '@denotika/contracts'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Button, Card, Empty, ErrorState, Field, IconButton, Input, ListSkeleton, Screen, SectionTitle, Sheet } from '../ui.tsx'
-import { haptic, useBackButton } from '../lib/telegram.ts'
+import { haptic } from '../lib/telegram.ts'
+import { useBack } from '../lib/back.ts'
 
 export function Groups() {
   const { coachId } = useAuth()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  useBackButton(() => navigate('/app/students'))
+  useBack('/app/more')
 
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')

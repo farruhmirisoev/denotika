@@ -40,3 +40,58 @@ export function todayISO(): string {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
+
+/** Lenient phone entry: "90 123-45-67", "998901234567" or "+998 90…" all
+ * become "+998901234567". Anything else is returned trimmed for validation. */
+export function normalizePhone(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  const digits = trimmed.replace(/[^\d]/g, '')
+  if (trimmed.startsWith('+')) return `+${digits}`
+  if (digits.length === 9) return `+998${digits}`
+  if (digits.length === 12 && digits.startsWith('998')) return `+${digits}`
+  return trimmed
+}
+
+/** "+998901234567" -> "+998 90 123 45 67" for display. */
+export function formatPhone(value: string | null | undefined): string {
+  if (!value) return ''
+  const m = /^\+998(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(value)
+  return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : value
+}
+
+const MONTHS_LONG = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
+
+/** "2026-12" -> { label: "Dekabr 2026", from, to } as local-midnight instants. */
+export function monthRange(month: string): { label: string; from: string; to: string } {
+  const [y, m] = month.split('-').map(Number)
+  return { label: `${MONTHS_LONG[m - 1]} ${y}`, from: new Date(y, m - 1, 1).toISOString(), to: new Date(y, m, 1).toISOString() }
+}
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number)
+  const date = new Date(y, m - 1 + delta, 1)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+export function currentMonth(): string { return todayISO().slice(0, 7) }
+
+const WEEKDAYS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba']
+/** Day heading for grouped lists: "Bugun", "Kecha" or "12 Dek, payshanba". */
+export function dayHeading(iso: string): string {
+  const date = new Date(iso)
+  const today = new Date()
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diff = Math.round((start(today) - start(date)) / 86_400_000)
+  if (diff === 0) return 'Bugun'
+  if (diff === 1) return 'Kecha'
+  const base = `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`
+  return `${date.getFullYear() === today.getFullYear() ? base : `${base} ${date.getFullYear()}`}, ${WEEKDAYS[date.getDay()]}`
+}
+export function dayKey(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
+export function timeOf(iso: string): string {
+  const d = new Date(iso)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+export const RELATIONSHIPS: Record<string, string> = { mother: 'Ona', father: 'Ota', guardian: 'Vasiy' }

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 // Typed adapter over the Telegram Mini App WebApp SDK injected by
 // https://telegram.org/js/telegram-web-app.js. We only ever read the *raw*
 // initData string here; the server re-validates it via HMAC. Nothing from
@@ -111,17 +112,25 @@ export function haptic(kind: 'success' | 'error' | 'warning' | 'light' | 'medium
   else webapp.HapticFeedback.notificationOccurred(kind)
 }
 
-// BackButton wrapper: shows the native back affordance and returns a disposer.
-export function useBackButton(handler: () => void): () => void {
-  const btn = webapp?.BackButton
-  if (!btn) return () => {}
-  const cb = () => handler()
-  btn.show()
-  btn.onClick(cb)
-  return () => {
-    btn.offClick(cb)
-    btn.hide()
-  }
+// BackButton: one native listener dispatches to the most recently mounted
+// screen's handler, so nested screens never stack duplicate callbacks.
+const backStack: { current: () => void }[] = []
+const dispatchBack = () => backStack[backStack.length - 1]?.current()
+export function useBackButton(handler: () => void): void {
+  const ref = useRef(handler)
+  useEffect(() => { ref.current = handler })
+  useEffect(() => {
+    const btn = webapp?.BackButton
+    if (!btn) return
+    const entry = { current: () => ref.current() }
+    if (backStack.length === 0) btn.onClick(dispatchBack)
+    backStack.push(entry)
+    btn.show()
+    return () => {
+      backStack.splice(backStack.indexOf(entry), 1)
+      if (backStack.length === 0) { btn.offClick(dispatchBack); btn.hide() }
+    }
+  }, [])
 }
 
 export function openInTelegram(): void {

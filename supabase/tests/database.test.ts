@@ -147,6 +147,30 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     expect((await scalar('select count(*)::int as n from public.reminder_rules where id=$1', [foreign]))!.n).toBe(1)
     await asActor()
   })
+  it('totals payments by period, method, group and name for the coach only', async () => {
+    await asActor()
+    const group = (await scalar('select id from public.groups where name=$1', ['Morning']))!.id
+    const totals = async (...args: unknown[]) => (await scalar('select public.payment_totals($1,$2,$3,$4,$5,$6) as t', [ids.coach, ...args]))!.t
+    expect(await totals(null, null, null, null, null)).toEqual({ total_minor: '10000', count: 1, cash_minor: '10000', card_minor: '0', reversed_count: 1 })
+    expect(await totals(null, null, 'card_transfer', null, null)).toMatchObject({ total_minor: '0', count: 0 })
+    expect(await totals(null, null, null, group, null)).toMatchObject({ total_minor: '10000' })
+    expect(await totals(null, null, null, '70000000-0000-4000-8000-000000000009', null)).toMatchObject({ total_minor: '0' })
+    expect(await totals(null, null, null, null, 'al')).toMatchObject({ count: 1 })
+    expect(await totals('2000-01-01', '2000-02-01', null, null, null)).toMatchObject({ count: 0, reversed_count: 0 })
+    const rows = (await db.query<{ titles: string; reversal_reason: string | null; group_ids: string[] }>('select titles,reversal_reason,group_ids from public.payment_summaries order by received_at')).rows
+    expect(rows[0]).toMatchObject({ titles: 'December', reversal_reason: 'Wrong student', group_ids: [group] })
+    await asActor(ids.parent, ids.parentSession)
+    expect(await totals(null, null, null, null, null)).toMatchObject({ total_minor: '0', count: 0 })
+    await asActor()
+  })
+  it('stores the student’s own Telegram and exposes profile fields in summaries', async () => {
+    await asActor()
+    await db.query('update public.students set telegram=$1,avatar_path=$2 where id=$3', ['ali_boxing', `${ids.coach}/${ids.student}/1.webp`, ids.student])
+    await expect(db.query('update public.students set telegram=$1 where id=$2', ['@x', ids.student])).rejects.toThrow()
+    const row = await scalar('select telegram,avatar_path,student_status,connection_status,last_paid_at from public.student_summaries where id=$1', [ids.student])
+    expect(row).toMatchObject({ telegram: 'ali_boxing', avatar_path: `${ids.coach}/${ids.student}/1.webp`, student_status: 'unlinked', connection_status: 'linked' })
+    expect(row!.last_paid_at).not.toBeNull()
+  })
   it('rejects Realtime-only tokens and revoked sessions for business data', async () => {
     await asActor(ids.user, ids.session, 'realtime')
     expect((await db.query('select * from public.students')).rows).toHaveLength(0)

@@ -1,4 +1,5 @@
-import type { ComponentProps, InputHTMLAttributes, ReactNode } from 'react'
+import { useState, type ComponentProps, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Search as SearchIcon } from 'lucide-react'
 import { formatSom } from '@denotika/contracts/money'
 import { haptic } from './lib/telegram.ts'
 import { errorMessage } from './lib/errors.ts'
@@ -73,17 +74,21 @@ export function IconButton({ label, onClick, children, tone = 'accent' }: { labe
   )
 }
 
-/** Initials badge for a person; `status` adds a corner dot. */
-export function Avatar({ name, size = 42, status }: { name: string; size?: number; status?: 'paid' | 'debt' | 'idle' }) {
+/** Photo (when `src` loads) or initials badge for a person; `status` adds a corner dot. */
+export function Avatar({ name, size = 42, status, src }: { name: string; size?: number; status?: 'paid' | 'debt' | 'idle'; src?: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null)
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?'
   const dot = status === 'debt' ? 'bg-flare' : status === 'paid' ? 'bg-accent' : 'bg-[#5a626e]'
+  const showPhoto = !!src && failed !== src
   return (
     <span
       className="num relative inline-flex flex-none items-center justify-center rounded-[13px] border border-border-strong bg-surface text-text"
-      style={{ width: size, height: size, fontSize: size * 0.34 }}
+      style={{ width: size, height: size, fontSize: size * 0.34, borderRadius: size >= 64 ? 22 : 13 }}
       aria-hidden="true"
     >
-      {initials}
+      {showPhoto
+        ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} className="h-full w-full object-cover" style={{ borderRadius: 'inherit' }} />
+        : initials}
       {status && <span className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-card ${dot}`} />}
     </span>
   )
@@ -265,5 +270,44 @@ export function Row({ label, value, tone }: { label: string; value: ReactNode; t
       <span className="text-sm text-hint">{label}</span>
       <span className={`text-sm font-semibold ${tone === 'danger' ? 'text-danger' : tone === 'success' ? 'text-success' : ''}`}>{value}</span>
     </div>
+  )
+}
+
+/** Horizontal pill tabs used for list filters. */
+export function FilterChips<T extends string>({ value, onChange, options, label }: { value: T; onChange: (value: T) => void; options: { id: T; label: string; count?: number }[]; label: string }) {
+  return (
+    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]" role="tablist" aria-label={label}>
+      {options.map(option => {
+        const on = option.id === value
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => { haptic('selection'); onChange(option.id) }}
+            className={`press min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-[0.82rem] font-semibold transition-colors ${on ? 'border-text bg-text text-bg' : 'border-border-strong bg-card text-[#b4bcc6]'}`}
+          >
+            {option.label}{option.count !== undefined && <span className="ml-1.5 opacity-60">{option.count}</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Search field with a leading icon. */
+export function SearchField({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+  return (
+    <label className="flex min-h-12 items-center gap-2.5 rounded-[14px] border border-border-strong bg-card px-3.5 text-hint focus-within:border-accent">
+      <SearchIcon size={18} aria-hidden="true" />
+      <input
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label="Qidirish"
+        className="min-w-0 flex-1 bg-transparent text-[0.95rem] text-text outline-none placeholder:text-[#5d6570]"
+      />
+    </label>
   )
 }

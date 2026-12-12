@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronRight, Plus, Search } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { phone as phoneSchema, studentInput, parseSom, type Group, type Plan } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Avatar, Button, Card, DatePicker, Empty, ErrorState, Field, IconButton, Input, ListSkeleton, Screen, Select, Sheet } from '../ui.tsx'
-import { somInputValue } from '../lib/format.ts'
+import { Avatar, Button, Card, DatePicker, Empty, ErrorState, Field, FilterChips, IconButton, Input, ListSkeleton, Screen, SearchField, Select, Sheet } from '../ui.tsx'
+import { normalizePhone, somInputValue } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import type { Student } from '@denotika/contracts'
 
@@ -15,6 +15,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
   const { coachId } = useAuth()
   const queryClient = useQueryClient()
   const [fullName, setFullName] = useState('')
+  const [studentPhone, setStudentPhone] = useState('')
   const [parentPhone, setParentPhone] = useState('')
   const [parentName, setParentName] = useState('')
   const [relationship, setRelationship] = useState<'mother' | 'father' | 'guardian'>('guardian')
@@ -40,12 +41,13 @@ function AddStudent({ onDone }: { onDone: () => void }) {
   const create = useMutation({
     mutationFn: () => {
       const parsed = studentInput.safeParse({
-        full_name: fullName.trim(), parent_phone: parentPhone.trim(),
+        full_name: fullName.trim(), parent_phone: normalizePhone(parentPhone),
+        phone: normalizePhone(studentPhone) || null,
         parent_name: parentName.trim(), relationship,
         group_id: groupId || null,
         ...(planId ? { plan_id: planId, amount_minor: planMinor, starts_on: startsOn } : {}),
       })
-      if (!parsed.success) throw new Error('Ism, ota-ona telefoni va reja ma’lumotlarini to‘g‘ri kiriting')
+      if (!parsed.success) throw new Error('Ism, telefon raqamlari va reja ma’lumotlarini to‘g‘ri kiriting')
       return api('POST', '/students', parsed.data, idemKey())
     },
     onSuccess: () => {
@@ -64,7 +66,10 @@ function AddStudent({ onDone }: { onDone: () => void }) {
           <Input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Jasur Nazarov" />
         </Field>
         <Field label="Ota-ona telefoni">
-          <Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="+998901234567" />
+          <Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" />
+        </Field>
+        <Field label="O‘quvchi telefoni (ixtiyoriy)">
+          <Input inputMode="tel" value={studentPhone} onChange={e => setStudentPhone(e.target.value)} placeholder="90 123 45 67" />
         </Field>
         <Field label="Ota-ona ismi (ixtiyoriy)">
           <Input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Nodira" />
@@ -92,12 +97,12 @@ function AddStudent({ onDone }: { onDone: () => void }) {
           </>
         )}
         {error ? <ErrorState error={error} /> : null}
-        <Button type="submit" full loading={create.isPending} disabled={!phoneSchema.safeParse(parentPhone.trim()).success || (!!planId && (!planMinor || !startsOn))}>Qo‘shish</Button>
+        <Button type="submit" full loading={create.isPending} disabled={!phoneSchema.safeParse(normalizePhone(parentPhone)).success || (!!studentPhone.trim() && !phoneSchema.safeParse(normalizePhone(studentPhone)).success) || (!!planId && (!planMinor || !startsOn))}>Qo‘shish</Button>
       </form>
   )
 }
 
-type Filter = 'all' | 'debt' | 'paid' | 'unlinked'
+type Filter = 'all' | 'debt' | 'paid' | 'unlinked' | 'archived'
 
 export function Students() {
   const { coachId } = useAuth()
@@ -105,7 +110,7 @@ export function Students() {
   // Filter and search live in the URL so they survive opening a student and
   // coming back (and so other screens can deep-link, e.g. ?filter=unlinked).
   const [params, setParams] = useSearchParams()
-  const filter = (['all', 'debt', 'paid', 'unlinked'].includes(params.get('filter') ?? '') ? params.get('filter') : 'all') as Filter
+  const filter = (['all', 'debt', 'paid', 'unlinked', 'archived'].includes(params.get('filter') ?? '') ? params.get('filter') : 'all') as Filter
   const query = params.get('q') ?? ''
   const update = (key: string, value: string) => setParams(prev => {
     const next = new URLSearchParams(prev)
@@ -119,22 +124,25 @@ export function Students() {
     queryFn: () => fetchAll<Student>('/students'),
   })
   const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => fetchAll<Group>('/groups') })
-  const plans = useQuery({ queryKey: ['plans', coachId], queryFn: () => fetchAll<Plan>('/plans') })
 
-  const all = list.data?.data ?? []
+  // Archived students stay out of every list except their own filter.
+  const everyone = list.data?.data ?? []
+  const all = everyone.filter(s => !s.archived_at)
+  const archived = everyone.filter(s => !!s.archived_at)
   const owes = (student: Student) => BigInt(student.balance_minor) > 0n
   const unlinked = (student: Student) => student.connection_status !== 'linked'
-  const counts = { all: all.length, debt: all.filter(owes).length, paid: all.filter(s => !owes(s)).length, unlinked: all.filter(unlinked).length }
+  const counts = { all: all.length, debt: all.filter(owes).length, paid: all.filter(s => !owes(s)).length, unlinked: all.filter(unlinked).length, archived: archived.length }
   const needle = query.trim().toLowerCase()
   const matches = (s: Student) => filter === 'all' || (filter === 'debt' ? owes(s) : filter === 'paid' ? !owes(s) : unlinked(s))
-  const visible = all
-    .filter(matches)
-    .filter(s => !needle || s.full_name.toLowerCase().includes(needle) || s.parent_phone.includes(needle))
+  const digits = needle.replace(/\D/g, '')
+  const visible = (filter === 'archived' ? archived : all.filter(matches))
+    .filter(s => !needle || s.full_name.toLowerCase().includes(needle) || (!!s.telegram && s.telegram.toLowerCase().includes(needle.replace(/^@/, ''))) || (digits.length >= 3 && (s.parent_phone.includes(digits) || (s.phone ?? '').includes(digits))))
   const filters: { id: Filter; label: string }[] = [
     { id: 'all', label: 'Hammasi' },
     { id: 'debt', label: 'Qarzdor' },
     { id: 'paid', label: 'To‘lagan' },
     ...(counts.unlinked > 0 || filter === 'unlinked' ? [{ id: 'unlinked' as const, label: 'Ulanmagan' }] : []),
+    ...(counts.archived > 0 || filter === 'archived' ? [{ id: 'archived' as const, label: 'Arxiv' }] : []),
   ]
 
   return (
@@ -146,57 +154,18 @@ export function Students() {
       <Sheet open={adding} onClose={() => setAdding(false)} title="Yangi o‘quvchi">
         <AddStudent onDone={() => setAdding(false)} />
       </Sheet>
-      <div className="grid grid-cols-2 gap-2">
-        <Link to="/app/groups" className="press block">
-          <Card className="flex items-center justify-between gap-2 p-3">
-            <span className="text-sm font-semibold">Guruhlar</span>
-            <span className="flex items-center gap-1 text-xs text-hint">{groups.data?.data.length ?? 0}<ChevronRight size={14} /></span>
-          </Card>
-        </Link>
-        <Link to="/app/plans" className="press block">
-          <Card className="flex items-center justify-between gap-2 p-3">
-            <span className="text-sm font-semibold">Rejalar</span>
-            <span className="flex items-center gap-1 text-xs text-hint">{plans.data?.data.length ?? 0}<ChevronRight size={14} /></span>
-          </Card>
-        </Link>
-      </div>
-      {all.length > 0 && (
+      {everyone.length > 0 && (
         <div className="space-y-3">
-          <label className="flex min-h-12 items-center gap-2.5 rounded-[14px] border border-border-strong bg-card px-3.5 text-hint focus-within:border-accent">
-            <Search size={18} aria-hidden="true" />
-            <input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Ism yoki telefon"
-              aria-label="Qidirish"
-              className="min-w-0 flex-1 bg-transparent text-[0.95rem] text-text outline-none placeholder:text-[#5d6570]"
-            />
-          </label>
-          <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label="Holat bo‘yicha saralash">
-            {filters.map(f => {
-              const on = f.id === filter
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => { haptic('selection'); setFilter(f.id) }}
-                  className={`press min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-[0.82rem] font-semibold transition-colors ${on ? 'border-text bg-text text-bg' : 'border-border-strong bg-card text-[#b4bcc6]'}`}
-                >
-                  {f.label}<span className="ml-1.5 opacity-60">{counts[f.id]}</span>
-                </button>
-              )
-            })}
-          </div>
+          <SearchField value={query} onChange={setQuery} placeholder="Ism, telefon yoki @telegram" />
+          <FilterChips label="Holat bo‘yicha saralash" value={filter} onChange={setFilter} options={filters.map(f => ({ ...f, count: counts[f.id] }))} />
         </div>
       )}
       {list.isPending ? <ListSkeleton rows={6} /> : null}
       {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
-      {list.data && all.length === 0 ? (
+      {list.data && everyone.length === 0 ? (
         <Empty title="Hozircha o‘quvchi yo‘q" hint="Birinchi o‘quvchini qo‘shing va to‘lovlarni kuzating." action={<Button onClick={() => setAdding(true)}>Qo‘shish</Button>} />
-      ) : list.data && visible.length === 0 && all.length > 0 ? (
-        <p className="py-6 text-center text-sm text-hint">Hech kim topilmadi</p>
+      ) : list.data && visible.length === 0 ? (
+        <p className="py-6 text-center text-sm text-hint">{all.length === 0 && filter !== 'archived' ? 'Faol o‘quvchi yo‘q' : 'Hech kim topilmadi'}</p>
       ) : (
         <div className="space-y-2">
           {visible.map(student => {
@@ -204,7 +173,7 @@ export function Students() {
             return (
               <Link key={student.id} to={`/app/students/${student.id}`} className="press block">
                 <Card className="flex items-center gap-3 px-3 py-2.5">
-                  <Avatar name={student.full_name} status={debt ? 'debt' : 'paid'} />
+                  <Avatar name={student.full_name} src={student.avatar_url} status={student.archived_at ? 'idle' : debt ? 'debt' : 'paid'} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{student.full_name}</p>
                     <p className="truncate text-xs text-hint">{student.plan_name ?? 'Rejasiz'}{student.group_name ? ` · ${student.group_name}` : ''}</p>

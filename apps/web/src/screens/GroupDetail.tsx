@@ -6,14 +6,15 @@ import { groupInput, type Group, type Student } from '@denotika/contracts'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Field, Input, Screen, SectionTitle, Sheet } from '../ui.tsx'
-import { haptic, useBackButton } from '../lib/telegram.ts'
+import { haptic } from '../lib/telegram.ts'
+import { useBack } from '../lib/back.ts'
 
 export function GroupDetail() {
   const { id = '' } = useParams()
   const { coachId } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  useBackButton(() => navigate('/app/groups'))
+  useBack('/app/groups')
 
   const [draft, setDraft] = useState<{ name: string; description: string } | null>(null)
   const [picking, setPicking] = useState(false)

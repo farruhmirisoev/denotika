@@ -58,10 +58,29 @@ export async function api<T>(method: string, path: string, body?: unknown, key?:
   return parsed as T
 }
 
+/** Raw binary upload (student photo). Same auth headers as api(). */
+export async function apiUpload<T>(path: string, blob: Blob): Promise<T> {
+  const headers: Record<string, string> = { 'x-telegram-init-data': initData, 'Content-Type': blob.type || 'application/octet-stream' }
+  if (sessionToken) headers['x-app-session'] = sessionToken
+  if (coachContext) headers['x-coach-id'] = coachContext
+  let response: Response
+  try {
+    response = await fetch(`${BASE}${path}`, { method: 'PUT', headers, body: blob })
+  } catch {
+    throw new ApiClientError('NETWORK', 'NETWORK', 0)
+  }
+  const parsed: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const failure = parsed && typeof parsed === 'object' && 'error' in parsed ? (parsed as ApiFailure).error : { code: response.status === 413 ? 'IMAGE_TOO_LARGE' : 'DATABASE_UNAVAILABLE', message: response.statusText }
+    throw new ApiClientError(failure.code, failure.message, response.status)
+  }
+  return parsed as T
+}
+
 // Convenience: list endpoints return { data, next_cursor }.
 export type Page<T> = { data: T[]; next_cursor?: string | null }
 
-function withParams(path: string, params: Record<string, string | null | undefined>): string {
+export function withParams(path: string, params: Record<string, string | null | undefined>): string {
   const query = Object.entries(params).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`).join('&')
   return query ? `${path}${path.includes('?') ? '&' : '?'}${query}` : path
 }

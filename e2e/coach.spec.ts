@@ -31,12 +31,20 @@ test.describe('coach dashboard', () => {
     await expect(page).toHaveURL(`/app/students/${JASUR}`)
     await expect(page.getByRole('heading', { name: 'Jasur Nazarov' })).toBeVisible()
 
-    await page.getByRole('link', { name: 'Yig‘imlar' }).click()
+    const nav = page.getByRole('navigation', { name: 'Asosiy bo‘limlar' })
+    await nav.getByRole('link', { name: 'To‘lovlar' }).click()
+    await expect(page).toHaveURL('/app/payments')
+    await nav.getByRole('link', { name: 'Ko‘proq' }).click()
+    await expect(page).toHaveURL('/app/more')
+    await page.getByRole('link', { name: /Yig‘imlar/ }).click()
     await expect(page).toHaveURL('/app/collections')
     await expect(page.getByText('Respublika turniri')).toBeVisible()
-    await page.getByRole('link', { name: 'Eslatmalar' }).click()
+    // Sections opened from Ko‘proq keep that tab lit.
+    await expect(nav.getByRole('link', { name: 'Ko‘proq' })).toHaveAttribute('aria-current', 'page')
+    await nav.getByRole('link', { name: 'Ko‘proq' }).click()
+    await page.getByRole('link', { name: /Eslatmalar/ }).click()
     await expect(page).toHaveURL('/app/reminders')
-    await page.getByRole('link', { name: 'Bosh' }).click()
+    await nav.getByRole('link', { name: 'Bosh' }).click()
     await expect(page).toHaveURL('/app')
   })
 })
@@ -83,7 +91,8 @@ test.describe('students', () => {
     await page.goto('/app/students')
     await page.getByRole('button', { name: 'O‘quvchi qo‘shish' }).click()
     await page.getByPlaceholder('Jasur Nazarov').fill('Aziza Karimova')
-    await page.getByPlaceholder('+998901234567').fill('+998901230000')
+    // Local format is accepted and normalised to +998…
+    await page.getByPlaceholder('90 123 45 67').first().fill('90 123 00 00')
     await page.getByPlaceholder('Nodira').fill('Gulnora')
     await page.getByRole('button', { name: 'Qo‘shish', exact: true }).click()
 
@@ -122,7 +131,7 @@ test.describe('payments', () => {
     await done.getByText('Yopish', { exact: true }).click()
     await expect(done).toBeHidden()
     await expect(page.getByText('Yopilgan')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'To‘lov olish' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Ochiq hisob yo‘q' })).toBeDisabled()
   })
 
   test('blocks an overpayment before it reaches the server', async ({ page, api }) => {
@@ -164,7 +173,7 @@ test('server errors are shown in plain Uzbek, never as codes', async ({ page, ap
 
 test('parent invite link opens in Telegram', async ({ page }) => {
   await page.goto(`/app/students/${JASUR}`)
-  await page.getByRole('button', { name: 'Ulash' }).click()
+  await page.getByRole('button', { name: 'Ota-onani botga ulash' }).click()
   const sheet = page.getByRole('dialog', { name: 'Ulash havolasi' })
   await expect(sheet).toContainText('https://t.me/denotika_test_bot?start=inv_e2e')
   await sheet.getByRole('button', { name: 'Ochish' }).click()

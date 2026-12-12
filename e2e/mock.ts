@@ -19,10 +19,10 @@ const GROUP_U14 = uuid(12)
 const PLAN_ID = uuid(21)
 const COLLECTION_ID = uuid(401)
 
-type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean }
+type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null }
 type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; collection_id?: string }
 type MRule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
-type MPayment = { id: string; student_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; allocations: { charge_id: string; amount_minor: string }[] }
+type MPayment = { id: string; student_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; allocations: { charge_id: string; amount_minor: string }[] }
 
 export class MockApi {
   readonly requests: Recorded[] = []
@@ -66,16 +66,28 @@ export class MockApi {
   studentDto(s: MStudent) {
     const balance = this.balance(s.id)
     return {
-      id: s.id, coach_id: COACH_ID, full_name: s.full_name, phone: null, parent_phone: s.parent_phone,
-      parent_name: s.parent_name, relationship: 'guardian', notes: '', archived_at: null,
+      id: s.id, coach_id: COACH_ID, full_name: s.full_name, phone: s.phone ?? null, telegram: s.telegram ?? null, parent_phone: s.parent_phone,
+      parent_name: s.parent_name, relationship: s.relationship ?? 'guardian', notes: s.notes ?? '', archived_at: s.archived_at ?? null,
       balance_minor: balance.toString(), overdue_minor: balance.toString(),
       next_due: '2027-01-08', group_name: s.group, plan_name: 'Oylik', connection_status: s.linked ? 'linked' : 'pending',
+      student_status: 'unlinked', avatar_path: s.avatar ?? null, avatar_url: s.avatar ? `data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7` : null,
+      last_paid_at: this.payments.find(p => p.student_id === s.id && !p.reversed_at)?.received_at ?? null,
     }
   }
 
   paymentDto(p: MPayment) {
     const student = this.students.find(s => s.id === p.student_id)
-    return { id: p.id, student_id: p.student_id, full_name: student?.full_name ?? '', amount_minor: p.amount_minor, method: p.method, received_at: p.received_at, reversed_at: p.reversed_at }
+    const titles = p.allocations.map(a => this.charges.find(c => c.id === a.charge_id)?.title).filter(Boolean).join(', ')
+    return { id: p.id, student_id: p.student_id, full_name: student?.full_name ?? '', amount_minor: p.amount_minor, method: p.method, received_at: p.received_at, reversed_at: p.reversed_at, reversal_reason: p.reversal_reason ?? null, titles, group_ids: student?.group_id ? [student.group_id] : [] }
+  }
+
+  /** Same filters as GET /payments and /payments/totals on the real API. */
+  filteredPayments(query: URLSearchParams) {
+    const from = query.get('from'), to = query.get('to'), method = query.get('method'), group = query.get('group_id'), q = query.get('q')?.toLowerCase(), studentId = query.get('student_id'), status = query.get('status')
+    return this.payments.map(p => this.paymentDto(p)).filter(p =>
+      (!studentId || p.student_id === studentId) && (!from || p.received_at >= from) && (!to || p.received_at < to) &&
+      (!method || p.method === method) && (!group || p.group_ids.includes(group)) && (!q || p.full_name.toLowerCase().includes(q)) &&
+      (!status || (status === 'reversed' ? !!p.reversed_at : !p.reversed_at)))
   }
 
   last(method: string, path: string | RegExp): Recorded | undefined {
@@ -151,9 +163,12 @@ export class MockApi {
         { id: GROUP_U14, name: 'U-14', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U14).length },
       ] })
       case 'GET /plans': return ok({ data: [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
-      case 'GET /payments': {
-        const studentId = query.get('student_id')
-        return ok({ data: this.payments.filter(p => !studentId || p.student_id === studentId).map(p => this.paymentDto(p)) })
+      case 'GET /payments': return ok({ data: this.filteredPayments(query) })
+      case 'GET /payments/totals': {
+        const rows = this.filteredPayments(query)
+        const active = rows.filter(p => !p.reversed_at)
+        const sum = (list: typeof rows) => list.reduce((acc, p) => acc + BigInt(p.amount_minor), 0n).toString()
+        return ok({ data: { total_minor: sum(active), count: active.length, cash_minor: sum(active.filter(p => p.method === 'cash')), card_minor: sum(active.filter(p => p.method === 'card_transfer')), reversed_count: rows.length - active.length } })
       }
       case 'POST /payments': {
         const allocations = (body?.allocations ?? []) as { charge_id: string; amount_minor: string }[]
@@ -185,13 +200,31 @@ export class MockApi {
       case 'GET /reminder-history': return ok({ data: [
         { id: uuid(601), student_id: uuid(101), student_name: 'Jasur Nazarov', status: 'sent', recipient_label: 'Nodira', created_at: '2026-12-10T04:00:00Z', sent_at: '2026-12-10T04:00:05Z', reason: null },
         { id: uuid(602), student_id: uuid(103), student_name: 'Madina Aliyeva', status: 'unlinked', recipient_label: 'Zarina', created_at: '2026-12-10T04:00:00Z', sent_at: null, reason: null },
-      ] })
+      ].filter(r => !query.get('student_id') || r.student_id === query.get('student_id')) })
     }
 
     let m: RegExpMatchArray | null
     if (method === 'GET' && (m = path.match(/^\/students\/([^/]+)$/))) {
       const student = this.students.find(s => s.id === m![1])
       return student ? ok({ data: this.studentDto(student) }) : fail(404, 'NOT_FOUND', 'student')
+    }
+    if (method === 'PATCH' && (m = path.match(/^\/students\/([^/]+)$/))) {
+      const student = this.students.find(s => s.id === m![1])
+      if (!student) return fail(404, 'NOT_FOUND', 'student')
+      Object.assign(student, body)
+      return ok({ data: this.studentDto(student) })
+    }
+    if ((m = path.match(/^\/students\/([^/]+)\/avatar$/))) {
+      const student = this.students.find(s => s.id === m![1])
+      if (!student) return fail(404, 'NOT_FOUND', 'student')
+      if (method === 'PUT') { student.avatar = `${COACH_ID}/${student.id}/${++this.seq}.webp`; return ok({ data: { avatar_path: student.avatar, avatar_url: this.studentDto(student).avatar_url } }) }
+      if (method === 'DELETE') { student.avatar = null; return ok({ ok: true }) }
+    }
+    if (method === 'POST' && (m = path.match(/^\/students\/([^/]+)\/archive$/))) {
+      const student = this.students.find(s => s.id === m![1])
+      if (!student) return fail(404, 'NOT_FOUND', 'student')
+      student.archived_at = '2026-12-12T10:00:00Z'
+      return ok({ ok: true })
     }
     if (method === 'GET' && path === '/charges') {
       const studentId = query.get('student_id')
@@ -214,6 +247,7 @@ export class MockApi {
       const payment = this.payments.find(p => p.id === m![1])
       if (!payment || payment.reversed_at) return fail(409, 'ALREADY_REVERSED', 'already reversed')
       payment.reversed_at = '2026-12-11T11:00:00Z'
+      payment.reversal_reason = String(body?.reason ?? '')
       for (const a of payment.allocations) {
         const charge = this.charges.find(c => c.id === a.charge_id)!
         charge.balance_minor = (BigInt(charge.balance_minor) + BigInt(a.amount_minor)).toString()
@@ -256,7 +290,8 @@ export class MockApi {
       const request = route.request()
       const url = new URL(request.url())
       const path = url.pathname.replace(/^.*\/api\/v1/, '')
-      const raw = request.postData()
+      const isJson = (request.headers()['content-type'] ?? '').includes('application/json')
+      const raw = isJson ? request.postData() : null
       const body = raw ? (JSON.parse(raw) as Json) : null
       this.requests.push({ method: request.method(), path, query: url.searchParams, body, headers: request.headers() })
       const reply = this.handle(request.method(), path, body, url.searchParams)

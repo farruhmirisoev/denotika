@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Bell, Home, Trophy, Users } from 'lucide-react'
-import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
+import { Home, LayoutGrid, Users, Wallet } from 'lucide-react'
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useEffect } from 'react'
 import { AuthProvider, useAuth } from './session.tsx'
-import { applyTheme, haptic, onThemeChanged, useBackButton } from './lib/telegram.ts'
+import { applyTheme, haptic, onThemeChanged } from './lib/telegram.ts'
 import { Button, Card, Logo, ScreenSkeleton, Splash, Wordmark } from './ui.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
 import { useRealtimeSync } from './lib/realtime.ts'
@@ -21,6 +21,8 @@ const Plans = lazy(() => import('./screens/Plans.tsx').then(m => ({ default: m.P
 const Groups = lazy(() => import('./screens/Groups.tsx').then(m => ({ default: m.Groups })))
 const GroupDetail = lazy(() => import('./screens/GroupDetail.tsx').then(m => ({ default: m.GroupDetail })))
 const CollectionDetail = lazy(() => import('./screens/CollectionDetail.tsx').then(m => ({ default: m.CollectionDetail })))
+const Payments = lazy(() => import('./screens/Payments.tsx').then(m => ({ default: m.Payments })))
+const More = lazy(() => import('./screens/More.tsx').then(m => ({ default: m.More })))
 const ParentView = lazy(() => import('./screens/Parent.tsx').then(m => ({ default: m.ParentView })))
 
 const queryClient = new QueryClient({
@@ -47,16 +49,22 @@ function NotTelegram() {
   )
 }
 
+// `match` lists the path prefixes that light a tab up: the Ko‘proq tab stays
+// active inside the sections it opens (Yig‘imlar, Eslatmalar, Guruhlar, Rejalar).
 const tabs = [
-  { to: '/app', label: 'Bosh', end: true, icon: Home },
-  { to: '/app/students', label: 'O‘quvchilar', end: false, icon: Users },
-  { to: '/app/collections', label: 'Yig‘imlar', end: false, icon: Trophy },
-  { to: '/app/reminders', label: 'Eslatmalar', end: false, icon: Bell },
+  { to: '/app', label: 'Bosh', icon: Home, match: [] as string[] },
+  { to: '/app/students', label: 'O‘quvchilar', icon: Users, match: ['/app/students'] },
+  { to: '/app/payments', label: 'To‘lovlar', icon: Wallet, match: ['/app/payments'] },
+  { to: '/app/more', label: 'Ko‘proq', icon: LayoutGrid, match: ['/app/more', '/app/collections', '/app/reminders', '/app/groups', '/app/plans'] },
 ]
+function isTabActive(tab: (typeof tabs)[number], path: string): boolean {
+  const clean = path.replace(/\/+$/, '') || '/'
+  if (tab.match.length === 0) return clean === tab.to
+  return tab.match.some(prefix => clean === prefix || clean.startsWith(prefix + '/'))
+}
 
 function CoachShell() {
-  const navigate = useNavigate()
-  useBackButton(() => navigate(-1))
+  const { pathname } = useLocation()
   useRealtimeSync(true)
   return (
     <>
@@ -67,24 +75,19 @@ function CoachShell() {
         <div className="mx-auto flex max-w-md items-center justify-between gap-1 rounded-[24px] border border-border-strong bg-surface/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           {tabs.map(tab => {
             const Icon = tab.icon
+            const isActive = isTabActive(tab, pathname)
             return (
-              <NavLink
+              <Link
                 key={tab.to}
                 to={tab.to}
-                end={tab.end}
                 aria-label={tab.label}
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => haptic('selection')}
-                className={({ isActive }) =>
-                  `press flex min-h-12 items-center justify-center gap-2 rounded-[18px] text-[0.8rem] font-bold transition-[background-color,color,flex-grow] duration-300 ${isActive ? 'flex-[1.9] bg-accent px-3 text-accent-text' : 'flex-1 text-hint'}`
-                }
+                className={`press flex min-h-12 items-center justify-center gap-2 rounded-[18px] text-[0.8rem] font-bold transition-[background-color,color,flex-grow] duration-300 ${isActive ? 'flex-[1.9] bg-accent px-3 text-accent-text' : 'flex-1 text-hint'}`}
               >
-                {({ isActive }) => (
-                  <>
-                    <Icon size={isActive ? 18 : 21} strokeWidth={isActive ? 2.5 : 2} aria-hidden="true" />
-                    {isActive && <span className="truncate">{tab.label}</span>}
-                  </>
-                )}
-              </NavLink>
+                <Icon size={isActive ? 18 : 21} strokeWidth={isActive ? 2.5 : 2} aria-hidden="true" />
+                {isActive && <span className="truncate">{tab.label}</span>}
+              </Link>
             )
           })}
         </div>
@@ -142,6 +145,8 @@ function Root() {
           <Route index element={<Dashboard />} />
           <Route path="students" element={<Students />} />
           <Route path="students/:id" element={<StudentDetail />} />
+          <Route path="payments" element={<Payments />} />
+          <Route path="more" element={<More />} />
           <Route path="collections" element={<Collections />} />
           <Route path="collections/:id" element={<CollectionDetail />} />
           <Route path="reminders" element={<Reminders />} />

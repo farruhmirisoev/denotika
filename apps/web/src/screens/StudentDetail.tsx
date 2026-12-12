@@ -1,16 +1,98 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import type { Charge, Payment, Student } from '@denotika/contracts'
-import { parseSom, reversalInput, validateAllocations } from '@denotika/contracts'
+import type { Charge, Payment, Reminder, Student } from '@denotika/contracts'
+import { parseSom, phone as phoneSchema, studentPatchInput, validateAllocations } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
-import { api, apiPage, fetchAll, idemKey } from '../lib/api.ts'
+import { Camera, Check, Link2, MessageCircle, Pencil, Phone, Send, Wallet } from 'lucide-react'
+import { api, apiPage, apiUpload, fetchAll, idemKey } from '../lib/api.ts'
 import { errorMessage } from '../lib/errors.ts'
+import { prepareAvatar } from '../lib/image.ts'
+import { invalidateMoney } from '../lib/queries.ts'
+import { REASON, STATUS, TONE_CLASS } from '../lib/reminderStatus.ts'
 import { useAuth } from '../session.tsx'
-import { Check, Link2, Wallet } from 'lucide-react'
-import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, HeroAmount, Input, ListSkeleton, LoadMore, Screen, Segmented, SectionTitle, Sheet, Textarea } from '../ui.tsx'
-import { formatDateDisplay, formatInstant, somInputValue } from '../lib/format.ts'
-import { haptic, openTelegramLink, useBackButton } from '../lib/telegram.ts'
+import { ReverseSheet } from '../features/ReverseSheet.tsx'
+import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, HeroAmount, Input, ListSkeleton, LoadMore, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
+import { formatDateDisplay, formatInstant, formatPhone, normalizePhone, RELATIONSHIPS, somInputValue, todayISO } from '../lib/format.ts'
+import { haptic, openTelegramLink } from '../lib/telegram.ts'
+import { useBack } from '../lib/back.ts'
+
+type Tab = 'payments' | 'charges' | 'reminders'
+
+/** Round icon action (call / message) next to a contact row. */
+function ContactAction({ label, href, onClick, children }: { label: string; href?: string; onClick?: () => void; children: ReactNode }) {
+  const cls = 'press flex h-10 w-10 flex-none items-center justify-center rounded-xl border border-border-strong bg-surface text-accent'
+  return href
+    ? <a href={href} aria-label={label} className={cls} onClick={() => haptic('light')}>{children}</a>
+    : <button type="button" aria-label={label} className={cls} onClick={() => { haptic('light'); onClick?.() }}>{children}</button>
+}
+
+function EditStudent({ student, onDone, onArchive }: { student: Student; onDone: () => void; onArchive: () => void }) {
+  const { coachId } = useAuth()
+  const queryClient = useQueryClient()
+  const [fullName, setFullName] = useState(student.full_name)
+  const [phone, setPhone] = useState(formatPhone(student.phone))
+  const [telegram, setTelegram] = useState(student.telegram ? `@${student.telegram}` : '')
+  const [parentName, setParentName] = useState(student.parent_name)
+  const [parentPhone, setParentPhone] = useState(formatPhone(student.parent_phone))
+  const [relationship, setRelationship] = useState(student.relationship as 'mother' | 'father' | 'guardian')
+  const [notes, setNotes] = useState(student.notes)
+  const [error, setError] = useState<unknown>(null)
+
+  const studentPhone = normalizePhone(phone)
+  const parentPhoneValue = normalizePhone(parentPhone)
+  const phoneOk = !studentPhone || phoneSchema.safeParse(studentPhone).success
+  const parentOk = phoneSchema.safeParse(parentPhoneValue).success
+
+  const save = useMutation({
+    mutationFn: () => {
+      const parsed = studentPatchInput.safeParse({
+        full_name: fullName.trim(), phone: studentPhone || null, telegram: telegram.trim() || null,
+        parent_name: parentName.trim(), parent_phone: parentPhoneValue, relationship, notes,
+      })
+      if (!parsed.success) {
+        const field = String(parsed.error.issues[0]?.path[0] ?? '')
+        throw new Error(field === 'telegram' ? 'Telegram foydalanuvchi nomi noto‘g‘ri (masalan, @ali_boxing).' : field === 'full_name' ? 'Ismni kiriting (kamida 2 harf).' : 'Telefon raqamini tekshiring.')
+      }
+      return api('PATCH', `/students/${student.id}`, parsed.data)
+    },
+    onSuccess: () => {
+      haptic('success')
+      void queryClient.invalidateQueries({ queryKey: ['student', coachId, student.id] })
+      void queryClient.invalidateQueries({ queryKey: ['students', coachId] })
+      onDone()
+    },
+    onError: e => { setError(e); haptic('error') },
+  })
+
+  return (
+    <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); save.mutate() }}>
+      <Field label="Ism familiya"><Input value={fullName} onChange={e => setFullName(e.target.value)} /></Field>
+      <Eyebrow className="block pt-1">O‘quvchi</Eyebrow>
+      <div className="grid grid-cols-2 gap-2.5">
+        <Field label="Telefon"><Input inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!phoneOk} /></Field>
+        <Field label="Telegram"><Input value={telegram} onChange={e => setTelegram(e.target.value)} placeholder="@username" autoCapitalize="off" autoCorrect="off" /></Field>
+      </div>
+      <Eyebrow className="block pt-1">Ota-ona</Eyebrow>
+      <Segmented label="Kim" value={relationship} onChange={setRelationship} options={[{ value: 'mother', label: 'Ona' }, { value: 'father', label: 'Ota' }, { value: 'guardian', label: 'Vasiy' }]} />
+      <div className="grid grid-cols-2 gap-2.5">
+        <Field label="Ismi"><Input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Nodira" /></Field>
+        <Field label="Telefon"><Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!parentOk} /></Field>
+      </div>
+      {parentPhoneValue !== student.parent_phone && student.connection_status === 'linked' && parentOk && (
+        <p className="rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">Raqam o‘zgarsa, ota-ona botdan uziladi va qayta ulanishi kerak bo‘ladi.</p>
+      )}
+      <Field label="Izoh" hint={`${notes.length}/1000`}>
+        <Textarea rows={3} maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Masalan: chap qo‘li jarohatlangan, seshanba kunlari kechikadi" />
+      </Field>
+      {error ? <ErrorState error={error} /> : null}
+      <Button type="submit" full loading={save.isPending} disabled={!parentOk || !phoneOk || fullName.trim().length < 2}>Saqlash</Button>
+      {!student.archived_at && (
+        <button type="button" onClick={onArchive} className="press w-full py-2 text-center text-sm font-semibold text-danger">O‘quvchini arxivlash</button>
+      )}
+    </form>
+  )
+}
 
 // Quick-pay allocates a som amount to one or more open charges. Allocation is
 // validated client-side (no overpayment) then re-validated authoritatively by
@@ -20,32 +102,43 @@ export function StudentDetail() {
   const { coachId } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  useBackButton(() => navigate('/app/students'))
+  useBack('/app/students')
 
   const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [method, setMethod] = useState<'cash' | 'card_transfer'>('cash')
   const [error, setError] = useState('')
-  const [inviteLink, setInviteLink] = useState('')
+  const [invite, setInvite] = useState<{ link: string; role: 'parent' | 'student' } | null>(null)
   const [copied, setCopied] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [photoOpen, setPhotoOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [tab, setTab] = useState<Tab>('payments')
   const [receipt, setReceipt] = useState<{ amount: string; method: 'cash' | 'card_transfer' } | null>(null)
   const [reversing, setReversing] = useState<Payment | null>(null)
-  const [reason, setReason] = useState('')
-  const [reverseError, setReverseError] = useState<unknown>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const student = useQuery({ queryKey: ['student', coachId, id], queryFn: () => api<{ data: Student }>('GET', `/students/${id}`) })
   const charges = useQuery({ queryKey: ['charges', coachId, id], queryFn: () => fetchAll<Charge>(`/charges?student_id=${id}`) })
-  // This student's payments only, newest first, paged.
   const payments = useInfiniteQuery({
     queryKey: ['payments', coachId, 'student', id],
     queryFn: ({ pageParam }) => apiPage<Payment>(`/payments?student_id=${id}`, pageParam, 10),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.next_cursor ?? null,
   })
+  const reminders = useInfiniteQuery({
+    queryKey: ['reminders', coachId, 'student', id],
+    queryFn: ({ pageParam }) => apiPage<Reminder>(`/reminder-history?student_id=${id}`, pageParam, 10),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.next_cursor ?? null,
+    enabled: tab === 'reminders',
+  })
 
-  const openCharges = useMemo(() => (charges.data?.data ?? []).filter(c => BigInt(c.balance_minor) > 0n), [charges.data])
+  const allCharges = useMemo(() => [...(charges.data?.data ?? [])].sort((a, b) => b.due_date.localeCompare(a.due_date)), [charges.data])
+  const openCharges = useMemo(() => allCharges.filter(c => BigInt(c.balance_minor) > 0n).sort((a, b) => a.due_date.localeCompare(b.due_date)), [allCharges])
   const balances = useMemo(() => Object.fromEntries(openCharges.map(c => [c.id, c.balance_minor])), [openCharges])
   const studentPayments = useMemo(() => payments.data?.pages.flatMap(page => page.data) ?? [], [payments.data])
+  const reminderRows = useMemo(() => reminders.data?.pages.flatMap(page => page.data) ?? [], [reminders.data])
 
   const pay = useMutation({
     mutationFn: () => {
@@ -60,66 +153,83 @@ export function StudentDetail() {
     onSuccess: total => {
       haptic('success'); setAmounts({}); setError('')
       setReceipt({ amount: total, method })
-      void queryClient.invalidateQueries({ queryKey: ['charges', coachId] })
-      void queryClient.invalidateQueries({ queryKey: ['collections', coachId] })
-      void queryClient.invalidateQueries({ queryKey: ['collection', coachId] })
-      void queryClient.invalidateQueries({ queryKey: ['student', coachId, id] })
-      void queryClient.invalidateQueries({ queryKey: ['payments', coachId] })
-      void queryClient.invalidateQueries({ queryKey: ['dashboard', coachId] })
-      void queryClient.invalidateQueries({ queryKey: ['debtors', coachId] })
-      void queryClient.invalidateQueries({ queryKey: ['students', coachId] })
+      invalidateMoney(queryClient, coachId)
     },
     onError: e => { setError(errorMessage(e)); haptic('error') },
   })
 
-  const reverse = useMutation({
-    mutationFn: (paymentId: string) => {
-      const parsed = reversalInput.safeParse({ reason: reason.trim() })
-      if (!parsed.success) throw new Error('Sababni yozing (kamida 3 ta harf)')
-      return api('POST', `/payments/${paymentId}/reversal`, parsed.data, idemKey())
+  const createInvite = useMutation({
+    mutationFn: (role: 'parent' | 'student') => {
+      const s = student.data?.data
+      return api<{ link: string }>('POST', '/invites', { student_id: id, role, expected_phone: role === 'parent' ? s?.parent_phone : s?.phone }, idemKey())
+        .then(result => ({ link: result.link, role }))
+    },
+    onSuccess: result => { haptic('success'); setCopied(false); setInvite(result) },
+    onError: e => { setError(errorMessage(e)); haptic('error') },
+  })
+
+  const photo = useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!file) return api('DELETE', `/students/${id}/avatar`)
+      return apiUpload(`/students/${id}/avatar`, await prepareAvatar(file))
     },
     onSuccess: () => {
-      haptic('success'); setReversing(null); setReason(''); setReverseError(null)
-      // A reversal reopens debt: refresh the balance card and dashboard too.
-      for (const queryKey of [['charges', coachId], ['collections', coachId], ['collection', coachId], ['student', coachId, id], ['payments', coachId], ['dashboard', coachId], ['debtors', coachId], ['students', coachId]]) {
-        void queryClient.invalidateQueries({ queryKey })
-      }
+      haptic('success'); setPhotoOpen(false)
+      void queryClient.invalidateQueries({ queryKey: ['student', coachId, id] })
+      void queryClient.invalidateQueries({ queryKey: ['students', coachId] })
     },
-    onError: e => { setReverseError(e); haptic('error') },
+    onError: () => haptic('error'),
   })
 
-  const invite = useMutation({
-    mutationFn: () => api<{ link: string }>('POST', '/invites', {
-      student_id: id, role: 'parent', expected_phone: student.data?.data?.parent_phone,
-    }, idemKey()),
-    onSuccess: result => { haptic('success'); setCopied(false); setInviteLink(result.link) },
-    onError: e => { setError(errorMessage(e)); haptic('error') },
+  const archive = useMutation({
+    mutationFn: () => api('POST', `/students/${id}/archive`, {}),
+    onSuccess: () => {
+      haptic('success')
+      invalidateMoney(queryClient, coachId)
+      void queryClient.invalidateQueries({ queryKey: ['groups', coachId] })
+      navigate('/app/students', { replace: true })
+    },
+    onError: () => haptic('error'),
   })
 
   const copyLink = () => {
-    void navigator.clipboard.writeText(inviteLink)
+    if (!invite) return
+    void navigator.clipboard.writeText(invite.link)
       .then(() => { setCopied(true); haptic('success') })
       .catch(() => haptic('error'))
   }
 
   if (student.isPending || charges.isPending) return <DetailSkeleton />
   if (student.isError) return <Screen title="O‘quvchi"><ErrorState error={student.error} onRetry={() => void student.refetch()} /></Screen>
-  const data = student.data?.data
+  const data = student.data.data
 
-  const balance = BigInt(data?.balance_minor ?? '0')
-  const overdue = BigInt(data?.overdue_minor ?? '0')
+  const balance = BigInt(data.balance_minor ?? '0')
+  const overdue = BigInt(data.overdue_minor ?? '0')
+  const today = todayISO()
   const closePay = () => { setPayOpen(false); setReceipt(null); setError('') }
+  const parentLinked = data.connection_status === 'linked'
+  const studentLinked = data.student_status === 'linked'
+  const telegramUrl = data.telegram ? `https://t.me/${data.telegram}` : ''
 
   return (
     <div className="safe-top min-h-full">
       <div className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
         <header className="pop-in flex items-center gap-3.5">
-          <Avatar name={data?.full_name ?? '?'} size={60} />
-          <div className="min-w-0">
-            <h1 className="display truncate text-[1.6rem] leading-[1.05]">{data?.full_name ?? 'O‘quvchi'}</h1>
-            <p className="mt-1 truncate text-sm text-hint">{[data?.group_name, data?.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
+          <button type="button" aria-label="Rasmni o‘zgartirish" onClick={() => { haptic('light'); photo.reset(); setPhotoOpen(true) }} className="press relative flex-none">
+            <Avatar name={data.full_name} size={72} src={data.avatar_url} />
+            <span className="absolute -right-1 -bottom-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-text">
+              <Camera size={14} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="display line-clamp-2 text-[1.5rem] leading-[1.05]">{data.full_name}</h1>
+            <p className="mt-1 truncate text-sm text-hint">{[data.group_name, data.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
           </div>
+          <button type="button" aria-label="Tahrirlash" onClick={() => { haptic('light'); setEditOpen(true) }} className="press flex h-11 w-11 flex-none items-center justify-center rounded-2xl border border-border-strong bg-card">
+            <Pencil size={18} aria-hidden="true" />
+          </button>
         </header>
+        {data.archived_at && <p className="rounded-xl bg-warning/14 px-3 py-2 text-sm text-warning">Arxivlangan · {formatInstant(data.archived_at)}</p>}
 
         <div className="stagger space-y-4">
           <Card className="space-y-3.5 p-5">
@@ -127,44 +237,112 @@ export function StudentDetail() {
               <Eyebrow>Joriy qarz</Eyebrow>
               {balance <= 0n ? <Chip tone="success">Yopilgan</Chip> : overdue > 0n ? <Chip tone="danger">Muddati o‘tgan</Chip> : <Chip>Kutilmoqda</Chip>}
             </div>
-            <HeroAmount minor={data?.balance_minor ?? '0'} tone={balance > 0n ? 'danger' : 'accent'} />
+            <HeroAmount minor={data.balance_minor ?? '0'} tone={balance > 0n ? 'danger' : 'accent'} />
             <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
-              <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(data?.overdue_minor ?? '0')}</p></div>
-              <div className="rounded-xl bg-surface px-3 py-2.5">Keyingi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{data?.next_due ? formatDateDisplay(data.next_due) : '—'}</p></div>
+              <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(data.overdue_minor ?? '0')}</p></div>
+              <div className="rounded-xl bg-surface px-3 py-2.5">Oxirgi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{data.last_paid_at ? formatInstant(data.last_paid_at) : '—'}</p></div>
             </div>
-            <p className="truncate text-xs text-hint">Ota-ona: {data?.parent_name || '—'} · {data?.parent_phone}</p>
+            <Button full disabled={openCharges.length === 0} onClick={() => { setReceipt(null); setError(''); setPayOpen(true) }}>
+              <Wallet size={18} aria-hidden="true" />{openCharges.length === 0 ? 'Ochiq hisob yo‘q' : 'To‘lov olish'}
+            </Button>
           </Card>
 
-          <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
-            <Button full disabled={openCharges.length === 0} onClick={() => { setReceipt(null); setError(''); setPayOpen(true) }}>
-              <Wallet size={18} aria-hidden="true" />To‘lov olish
-            </Button>
-            {data?.connection_status === 'linked'
-              ? <div className="flex min-h-12 items-center justify-center gap-2 rounded-[14px] border border-border-strong bg-card text-sm font-semibold text-accent"><Check size={18} aria-hidden="true" />Ulangan</div>
-              : <Button full variant="ghost" loading={invite.isPending} onClick={() => invite.mutate()}><Link2 size={18} aria-hidden="true" />Ulash</Button>}
+          <div className="card divide-y divide-border">
+            <div className="flex items-center gap-3 px-4 py-3.5">
+              <div className="min-w-0 flex-1">
+                <Eyebrow>O‘quvchi</Eyebrow>
+                <p className="mt-0.5 truncate text-sm font-semibold">{data.phone ? formatPhone(data.phone) : <span className="font-normal text-hint">Telefon yo‘q</span>}</p>
+                <p className="truncate text-xs text-hint">{data.telegram ? `@${data.telegram}` : 'Telegram kiritilmagan'}{studentLinked && ' · botga ulangan'}</p>
+              </div>
+              {data.phone && <ContactAction label="O‘quvchiga qo‘ng‘iroq" href={`tel:${data.phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>}
+              {telegramUrl && <ContactAction label="O‘quvchiga Telegramda yozish" onClick={() => openTelegramLink(telegramUrl)}><Send size={17} aria-hidden="true" /></ContactAction>}
+              {!data.phone && !data.telegram && <Button variant="ghost" onClick={() => setEditOpen(true)}>Qo‘shish</Button>}
+            </div>
+            <div className="flex items-center gap-3 px-4 py-3.5">
+              <div className="min-w-0 flex-1">
+                <Eyebrow>{RELATIONSHIPS[data.relationship] ?? 'Ota-ona'}{data.parent_name ? ` · ${data.parent_name}` : ''}</Eyebrow>
+                <p className="mt-0.5 truncate text-sm font-semibold">{formatPhone(data.parent_phone)}</p>
+                <p className={`flex items-center gap-1 text-xs ${parentLinked ? 'text-accent' : 'text-hint'}`}>
+                  {parentLinked ? <><Check size={13} aria-hidden="true" />Botga ulangan — eslatmalar boradi</> : 'Ulanmagan — eslatmalar bormaydi'}
+                </p>
+              </div>
+              <ContactAction label="Ota-onaga qo‘ng‘iroq" href={`tel:${data.parent_phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>
+              {!parentLinked && <ContactAction label="Ota-onani botga ulash" onClick={() => createInvite.mutate('parent')}><Link2 size={17} aria-hidden="true" /></ContactAction>}
+            </div>
+            {data.phone && !studentLinked && (
+              <button type="button" onClick={() => { haptic('light'); createInvite.mutate('student') }} className="press flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-accent">
+                <MessageCircle size={16} aria-hidden="true" />O‘quvchining o‘zini ham botga ulash
+              </button>
+            )}
           </div>
-          {data?.connection_status !== 'linked' && (
-            <p className="-mt-1 px-1 text-xs text-hint">Ota-ona hali ulanmagan — eslatmalar bormaydi.</p>
-          )}
           {error && !payOpen && <ErrorState message={error} />}
 
-          <section>
-            <SectionTitle>To‘lovlar tarixi</SectionTitle>
-            {payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : studentPayments.length === 0 ? <Empty title="To‘lovlar yo‘q" hint="Qabul qilingan to‘lovlar shu yerda ko‘rinadi." /> : (
+          <button type="button" onClick={() => { haptic('light'); setEditOpen(true) }} className="press block w-full text-left">
+            <Card className="space-y-1.5">
+              <div className="flex items-center justify-between"><Eyebrow>Izoh</Eyebrow><Pencil size={14} className="text-hint" aria-hidden="true" /></div>
+              {data.notes
+                ? <p className="text-sm leading-relaxed whitespace-pre-wrap">{data.notes}</p>
+                : <p className="text-sm text-hint">Izoh yo‘q. Jarohat, kelish kunlari yoki boshqa eslatmalarni yozib qo‘ying.</p>}
+            </Card>
+          </button>
+
+          <section className="space-y-3">
+            <Segmented label="Tarix" value={tab} onChange={setTab} options={[{ value: 'payments', label: 'To‘lovlar' }, { value: 'charges', label: 'Hisoblar' }, { value: 'reminders', label: 'Eslatmalar' }]} />
+
+            {tab === 'payments' && (payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : studentPayments.length === 0 ? <Empty title="To‘lovlar yo‘q" hint="Qabul qilingan to‘lovlar shu yerda ko‘rinadi." /> : (
               <div className="space-y-2">
                 {studentPayments.map(payment => (
                   <Card key={payment.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
                     <div className="min-w-0">
                       <span className={`num text-[0.95rem] ${payment.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(payment.amount_minor)}</span>
-                      <p className="text-xs text-hint">{payment.method === 'cash' ? 'Naqd' : 'Karta'} · {formatInstant(payment.received_at, true)}</p>
+                      <p className="truncate text-xs text-hint">{payment.method === 'cash' ? 'Naqd' : 'Karta'} · {formatInstant(payment.received_at, true)}{payment.titles ? ` · ${payment.titles}` : ''}</p>
+                      {payment.reversal_reason && <p className="truncate text-xs text-danger">Sabab: {payment.reversal_reason}</p>}
                     </div>
                     {payment.reversed_at ? <Chip tone="danger">Bekor qilingan</Chip>
-                      : <Button variant="ghost" onClick={() => { setReason(''); setReverseError(null); setReversing(payment) }}>Bekor qilish</Button>}
+                      : <Button variant="ghost" onClick={() => setReversing(payment)}>Bekor qilish</Button>}
                   </Card>
                 ))}
                 <LoadMore hasMore={payments.hasNextPage} loading={payments.isFetchingNextPage} onClick={() => void payments.fetchNextPage()} />
               </div>
-            )}
+            ))}
+
+            {tab === 'charges' && (charges.isError ? <ErrorState error={charges.error} onRetry={() => void charges.refetch()} /> : allCharges.length === 0 ? <Empty title="Hisoblar yo‘q" hint="O‘quvchiga reja biriktirilsa, oylik hisoblar shu yerda paydo bo‘ladi." /> : (
+              <div className="space-y-2">
+                {allCharges.map(charge => {
+                  const left = BigInt(charge.balance_minor)
+                  const paid = left <= 0n
+                  const late = !paid && charge.due_date < today
+                  return (
+                    <Card key={charge.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{charge.title}</p>
+                        <p className="text-xs text-hint">Muddat: {formatDateDisplay(charge.due_date)} · {formatSom(charge.amount_minor)} so‘m</p>
+                      </div>
+                      {paid ? <Chip tone="success">To‘langan</Chip>
+                        : <span className={`num shrink-0 text-sm ${late ? 'text-danger' : 'text-text'}`}>−{formatSom(charge.balance_minor)}</span>}
+                    </Card>
+                  )
+                })}
+              </div>
+            ))}
+
+            {tab === 'reminders' && (reminders.isPending ? <ListSkeleton rows={2} avatar={false} /> : reminders.isError ? <ErrorState error={reminders.error} onRetry={() => void reminders.refetch()} /> : reminderRows.length === 0 ? <Empty title="Eslatma yuborilmagan" hint={parentLinked ? 'Avtomatik eslatmalar muddat yaqinlashganda yuboriladi.' : 'Ota-ona ulanmaguncha eslatmalar bormaydi.'} /> : (
+              <div className="space-y-2">
+                {reminderRows.map(item => {
+                  const status = STATUS[item.status] ?? { label: item.status, tone: 'wait' as const }
+                  return (
+                    <Card key={item.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{item.recipient_label}</p>
+                        <p className="truncate text-xs text-hint">{formatInstant(item.sent_at ?? item.created_at, true)}{item.reason && REASON[item.reason] ? ` · ${REASON[item.reason]}` : ''}</p>
+                      </div>
+                      <span className={`chip shrink-0 ${TONE_CLASS[status.tone]}`}>{status.label}</span>
+                    </Card>
+                  )
+                })}
+                <LoadMore hasMore={reminders.hasNextPage} loading={reminders.isFetchingNextPage} onClick={() => void reminders.fetchNextPage()} />
+              </div>
+            ))}
           </section>
         </div>
       </div>
@@ -178,7 +356,7 @@ export function StudentDetail() {
               </svg>
             </span>
             <p className="num text-3xl">{formatSom(receipt.amount)} <span className="text-base text-hint">so‘m</span></p>
-            <p className="text-sm text-hint">{receipt.method === 'cash' ? 'Naqd' : 'Karta o‘tkazmasi'} · {data?.full_name}</p>
+            <p className="text-sm text-hint">{receipt.method === 'cash' ? 'Naqd' : 'Karta o‘tkazmasi'} · {data.full_name}</p>
             <Button full variant="ghost" onClick={closePay}>Yopish</Button>
           </div>
         ) : (
@@ -214,33 +392,58 @@ export function StudentDetail() {
         )}
       </Sheet>
 
-      <ConfirmSheet
-        open={!!reversing}
-        onClose={() => setReversing(null)}
-        title="To‘lovni bekor qilish"
-        body={reversing ? `${formatSom(reversing.amount_minor)} so‘m (${formatInstant(reversing.received_at)}) bekor qilinadi va qarz qayta ochiladi. Yozuv tarixda qoladi.` : undefined}
-        confirmLabel="Bekor qilish"
-        loading={reverse.isPending}
-        disabled={reason.trim().length < 3}
-        error={reverseError}
-        onConfirm={() => reversing && reverse.mutate(reversing.id)}
-      >
-        <Field label="Sabab">
-          <Textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder="Masalan: summa xato kiritilgan" />
-        </Field>
-        <div className="flex flex-wrap gap-2">
-          {['Summa xato kiritilgan', 'Boshqa o‘quvchiga yozilgan', 'Pul qaytarildi'].map(text => (
-            <button key={text} type="button" onClick={() => { haptic('selection'); setReason(text) }} className="press rounded-full border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-[#b4bcc6]">{text}</button>
-          ))}
-        </div>
-      </ConfirmSheet>
+      <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Ma’lumotlarni tahrirlash">
+        {editOpen && <EditStudent student={data} onDone={() => setEditOpen(false)} onArchive={() => { setEditOpen(false); archive.reset(); setArchiveOpen(true) }} />}
+      </Sheet>
 
-      <Sheet open={!!inviteLink} onClose={() => setInviteLink('')} title="Ulash havolasi">
-        <p className="text-sm text-hint">Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.</p>
-        <Card className="mt-3 break-all bg-bg p-3 text-xs text-hint">{inviteLink}</Card>
+      <Sheet open={photoOpen} onClose={() => setPhotoOpen(false)} title="Rasm">
+        <div className="space-y-4">
+          <div className="flex justify-center"><Avatar name={data.full_name} size={112} src={data.avatar_url} /></div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={event => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) photo.mutate(file)
+            }}
+          />
+          {photo.isError ? <ErrorState error={photo.error} /> : null}
+          <Button full loading={photo.isPending && photo.variables !== null} disabled={photo.isPending} onClick={() => fileRef.current?.click()}>
+            <Camera size={18} aria-hidden="true" />{data.avatar_url ? 'Boshqa rasm tanlash' : 'Rasm tanlash'}
+          </Button>
+          {data.avatar_path && (
+            <Button full variant="ghost" loading={photo.isPending && photo.variables === null} disabled={photo.isPending} onClick={() => photo.mutate(null)}>Rasmni olib tashlash</Button>
+          )}
+          <p className="text-center text-xs text-hint">Rasm faqat sizga ko‘rinadi.</p>
+        </div>
+      </Sheet>
+
+      <ConfirmSheet
+        open={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        title="O‘quvchini arxivlash"
+        body={`${data.full_name} ro‘yxatdan yashiriladi, obunasi to‘xtatiladi va yangi hisoblar yozilmaydi. To‘lovlar tarixi saqlanadi.`}
+        confirmLabel="Arxivlash"
+        loading={archive.isPending}
+        error={archive.error}
+        onConfirm={() => archive.mutate()}
+      />
+
+      <ReverseSheet payment={reversing} onClose={() => setReversing(null)} />
+
+      <Sheet open={!!invite} onClose={() => setInvite(null)} title="Ulash havolasi">
+        <p className="text-sm text-hint">
+          {invite?.role === 'student'
+            ? 'Havolani o‘quvchining o‘ziga yuboring. Botda o‘z raqamini tasdiqlagach, hisobini ko‘ra oladi.'
+            : 'Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.'}
+        </p>
+        <Card className="mt-3 break-all bg-bg p-3 text-xs text-hint">{invite?.link}</Card>
         <div className="mt-3 flex gap-2">
           <Button full variant="ghost" onClick={copyLink}>{copied ? 'Nusxalandi' : 'Nusxalash'}</Button>
-          <Button full onClick={() => openTelegramLink(inviteLink)}>Ochish</Button>
+          <Button full onClick={() => invite && openTelegramLink(invite.link)}>Ochish</Button>
         </div>
       </Sheet>
     </div>

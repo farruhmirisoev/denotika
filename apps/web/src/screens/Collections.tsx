@@ -10,6 +10,7 @@ import { Button, Card, Chip, DatePicker, Empty, ErrorState, Eyebrow, Field, Icon
 import { COLLECTION_KINDS, formatDateDisplay } from '../lib/format.ts'
 import { formatSomCompact } from '../lib/money.ts'
 import { haptic } from '../lib/telegram.ts'
+import { useBack } from '../lib/back.ts'
 
 // One-off tournament/exam collections. Creating a collection deterministically
 // locks a charge per audience member; reminders can be pushed to all members.
@@ -76,6 +77,7 @@ function CreateCollection({ onDone }: { onDone: () => void }) {
 }
 
 export function Collections() {
+  useBack('/app/more')
   const { coachId } = useAuth()
   const [adding, setAdding] = useState(false)
   const list = useQuery({ queryKey: ['collections', coachId], queryFn: () => fetchAll<Collection>('/collections') })

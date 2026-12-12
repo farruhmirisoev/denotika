@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { BellRing, ChevronRight } from 'lucide-react'
 import type { Charge, Collection, Student } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
@@ -8,7 +8,8 @@ import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, Chip, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, Progress, Screen, SectionTitle } from '../ui.tsx'
 import { COLLECTION_KINDS, formatDateDisplay, formatInstant, todayISO } from '../lib/format.ts'
-import { haptic, useBackButton } from '../lib/telegram.ts'
+import { haptic } from '../lib/telegram.ts'
+import { useBack } from '../lib/back.ts'
 
 type CollectionPayment = { student_id: string; payment_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null }
 type Filter = 'all' | 'unpaid' | 'paid'
@@ -17,9 +18,8 @@ type Member = { charge: Charge; status: 'paid' | 'partial' | 'unpaid'; paidAt: s
 export function CollectionDetail() {
   const { id = '' } = useParams()
   const { coachId } = useAuth()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  useBackButton(() => navigate('/app/collections'))
+  useBack('/app/collections')
   const [filter, setFilter] = useState<Filter>('all')
   const [sent, setSent] = useState<{ queued: number; skipped: number } | null>(null)
 

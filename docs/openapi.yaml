@@ -83,6 +83,17 @@ components:
         method: { type: string, enum: [cash, card_transfer] }
         received_at: { type: string }
         reversed_at: { type: [string, 'null'] }
+        reversal_reason: { type: [string, 'null'] }
+        titles: { type: [string, 'null'], description: Titles of the charges the payment covered }
+        group_ids: { type: array, items: { type: string } }
+    PaymentTotals:
+      type: object
+      properties:
+        total_minor: { type: string }
+        count: { type: integer }
+        cash_minor: { type: string }
+        card_minor: { type: string }
+        reversed_count: { type: integer }
     PaymentInput:
       type: object
       required: [method, allocations]
@@ -123,8 +134,15 @@ paths:
     get: { summary: List students }
     post: { summary: Create student (optionally starting a subscription) }
   /students/{id}:
-    get: { summary: Student detail }
-    patch: { summary: Update student contact fields }
+    get: { summary: Student detail (includes a short-lived signed avatar_url) }
+    patch: { summary: 'Update profile fields: full_name, phone, telegram (bare username; @ and t.me/ prefixes accepted), parent_phone, parent_name, relationship, notes' }
+  /students/{id}/avatar:
+    put:
+      summary: 'Upload the student photo (raw WebP/JPEG/PNG body, max 256 KB, checked by magic bytes). Stored in the private student-avatars bucket.'
+      requestBody: { content: { image/webp: {}, image/jpeg: {}, image/png: {} } }
+    delete: { summary: Remove the student photo }
+  /students/{id}/archive:
+    post: { summary: Archive the student and stop their subscription; history is kept }
   /charges:
     get:
       summary: Charge balances, optionally filtered by student or collection
@@ -132,12 +150,24 @@ paths:
   /payments:
     get:
       summary: List payments, newest first (offset cursor)
-      parameters: [{ name: student_id, in: query, schema: { type: string } }, { $ref: '#/components/parameters/limit' }]
+      parameters:
+        - { name: student_id, in: query, schema: { type: string } }
+        - { name: from, in: query, description: Inclusive ISO instant, schema: { type: string } }
+        - { name: to, in: query, description: Exclusive ISO instant, schema: { type: string } }
+        - { name: method, in: query, schema: { type: string, enum: [cash, card_transfer] } }
+        - { name: group_id, in: query, schema: { type: string } }
+        - { name: q, in: query, description: 'Student name contains (case-insensitive, literal)', schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, reversed] } }
+        - { $ref: '#/components/parameters/limit' }
     post:
       summary: Record a payment allocating to one or more charges (rejects overpayment)
       requestBody:
         content: { application/json: { schema: { $ref: '#/components/schemas/PaymentInput' } } }
       responses: { '201': { description: Payment + authoritative balances } }
+  /payments/totals:
+    get:
+      summary: 'Totals for the same filters as GET /payments (from, to, method, group_id, q); reversed payments are counted separately'
+      responses: { '200': { description: PaymentTotals, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PaymentTotals' } } } } } } }
   /payments/{id}/reversal:
     post: { summary: Reverse a payment, retaining history }
   /collections:
@@ -156,7 +186,7 @@ paths:
     patch: { summary: Update a rule (only the fields sent) }
     delete: { summary: Delete a rule }
   /reminder-history:
-    get: { summary: Reminder delivery history, newest first (offset cursor) }
+    get: { summary: 'Reminder delivery history, newest first (offset cursor), optional student_id filter' }
   /reminder-history/{id}/resolve:
     post: { summary: Retry or dismiss a failed reminder }
   /invites:

@@ -5,16 +5,15 @@ import { name as nameSchema, parseSom, planInput, type Plan } from '@denotika/co
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Button, Card, Empty, ErrorState, Field, IconButton, Input, ListSkeleton, Money, Screen, Sheet } from '../ui.tsx'
-import { haptic, useBackButton } from '../lib/telegram.ts'
-import { useNavigate } from 'react-router-dom'
+import { haptic } from '../lib/telegram.ts'
+import { useBack } from '../lib/back.ts'
 
 // Subscription price templates. Creating a student with a plan snapshots the
 // price into a subscription; later plan edits never rewrite issued charges.
 export function Plans() {
   const { coachId } = useAuth()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  useBackButton(() => navigate('/app/students'))
+  useBack('/app/more')
 
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')

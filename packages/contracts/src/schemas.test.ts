@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { studentInput, collectionInput, paymentInput, profileInput, reminderRuleInput } from './index'
+import { studentInput, studentPatchInput, collectionInput, paymentInput, profileInput, reminderRuleInput } from './index'
 const id = '00000000-0000-4000-8000-000000000001'
 
 describe('shared API boundaries', () => {
@@ -22,5 +22,13 @@ describe('shared API boundaries', () => {
   it('rejects invalid timezones and unsafe reminder schedules', () => {
     expect(profileInput.safeParse({ full_name: 'Murabbiy', city: 'Toshkent', sport: 'Boks', monthly_price_minor: '25000000', timezone: 'Not/AZone' }).success).toBe(false)
     expect(reminderRuleInput.safeParse({ days_offset: 500, local_time: '28:30', template: 'Pay' }).success).toBe(false)
+  })
+  it('normalises student Telegram usernames and rejects unknown patch fields', () => {
+    expect(studentPatchInput.parse({ telegram: '@ali_boxing' }).telegram).toBe('ali_boxing')
+    expect(studentPatchInput.parse({ telegram: 'https://t.me/Ali_Boxing' }).telegram).toBe('Ali_Boxing')
+    expect(studentPatchInput.parse({ telegram: null }).telegram).toBeNull()
+    expect(studentPatchInput.safeParse({ telegram: '@abc' }).success).toBe(false)
+    expect(studentPatchInput.safeParse({ avatar_path: 'x' }).success).toBe(false)
+    expect(studentPatchInput.safeParse({ phone: '998' }).success).toBe(false)
   })
 })

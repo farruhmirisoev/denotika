@@ -1,8 +1,9 @@
 import {
   collectionInput, groupInput, groupMembersInput, inviteInput, manualReminderInput, paymentInput,
-  planInput, profileInput, reminderRuleInput, reversalInput, studentInput, subscriptionInput, templateInput,
+  planInput, profileInput, reminderRuleInput, reversalInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
 } from '@denotika/contracts'
-import { dbError, rpc, type Db } from '../../_shared/database.ts'
+import { adminDb, dbError, rpc, type Db } from '../../_shared/database.ts'
+import { AVATAR_BUCKET, AVATAR_URL_TTL, avatarPath, readImage } from '../../_shared/avatar.ts'
 import { ApiError, env, idempotencyKey, offsetParams, pageParams, readJson } from '../../_shared/http.ts'
 import { hashSecret, randomToken } from '../../_shared/security.ts'
 import { authed, coachId, json, type Ctx } from '../../_shared/context.ts'
@@ -11,7 +12,8 @@ type Row = Record<string, unknown>
 // deno-lint-ignore no-explicit-any
 type Query = any
 
-async function page(ctx: Ctx, view: string, coach: string, apply?: (q: Query) => Query): Promise<Response> {
+type Rows = (rows: Row[]) => Promise<Row[]>
+async function page(ctx: Ctx, view: string, coach: string, apply?: (q: Query) => Query, map?: Rows): Promise<Response> {
   const { limit, cursor } = pageParams(ctx.url)
   const { db } = await authed(ctx)
   let q: Query = db.from(view).select('*').eq('coach_id', coach)
@@ -21,7 +23,7 @@ async function page(ctx: Ctx, view: string, coach: string, apply?: (q: Query) =>
   if (error) dbError(error)
   const rows = (data ?? []) as Row[]
   const next = rows.length === limit ? String(rows[rows.length - 1].id) : null
-  return json({ data: rows, next_cursor: next }, ctx)
+  return json({ data: map ? await map(rows) : rows, next_cursor: next }, ctx)
 }
 
 // Newest-first page ordered by a timestamp column, offset-paged.
@@ -83,11 +85,27 @@ export const getPaymentsSummary = getDashboard
 export async function getDebtors(ctx: Ctx): Promise<Response> {
   return page(ctx, 'debtors', coachId(ctx))
 }
+// Photos live in a private bucket; each read hands out short-lived signed URLs.
+// A storage hiccup only drops the photo, never the list.
+async function withAvatars(rows: Row[]): Promise<Row[]> {
+  const paths = rows.map(row => row.avatar_path).filter((path): path is string => typeof path === 'string' && path.length > 0)
+  if (!paths.length) return rows.map(row => ({ ...row, avatar_url: null }))
+  const urls = new Map<string, string>()
+  try {
+    const { data } = await adminDb().storage.from(AVATAR_BUCKET).createSignedUrls(paths, AVATAR_URL_TTL)
+    for (const item of data ?? []) if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl)
+  } catch { /* photo is optional */ }
+  return rows.map(row => ({ ...row, avatar_url: urls.get(String(row.avatar_path)) ?? null }))
+}
 export async function listStudents(ctx: Ctx): Promise<Response> {
-  return page(ctx, 'student_summaries', coachId(ctx))
+  return page(ctx, 'student_summaries', coachId(ctx), undefined, withAvatars)
 }
 export async function getStudent(ctx: Ctx, id: string): Promise<Response> {
-  return one(ctx, 'student_summaries', coachId(ctx), id)
+  const { db } = await authed(ctx)
+  const { data, error } = await db.from('student_summaries').select('*').eq('coach_id', coachId(ctx)).eq('id', id).maybeSingle()
+  if (error) dbError(error)
+  if (!data) throw new ApiError('NOT_FOUND', 404)
+  return json({ data: (await withAvatars([data as Row]))[0] }, ctx)
 }
 export async function createStudent(ctx: Ctx): Promise<Response> {
   const data = studentInput.parse(await readJson(ctx.request))
@@ -97,14 +115,45 @@ export async function createStudent(ctx: Ctx): Promise<Response> {
   return json({ data: result }, ctx, 201)
 }
 export async function patchStudent(ctx: Ctx, id: string): Promise<Response> {
-  const patch = await readJson(ctx.request) as Row
-  const allowed: Row = {}
-  for (const key of ['full_name', 'phone', 'parent_phone', 'parent_name', 'relationship', 'notes']) if (key in patch) allowed[key] = patch[key]
+  const patch = studentPatchInput.parse(await readJson(ctx.request))
+  if (!Object.keys(patch).length) throw new ApiError('INVALID_INPUT')
   const { db } = await authed(ctx)
-  const { data, error } = await db.from('students').update(allowed).eq('coach_id', coachId(ctx)).eq('id', id).select().maybeSingle()
+  const { data, error } = await db.from('students').update(patch).eq('coach_id', coachId(ctx)).eq('id', id).select().maybeSingle()
   if (error) dbError(error)
   if (!data) throw new ApiError('NOT_FOUND', 404)
   return json({ data }, ctx)
+}
+async function ownedStudent(db: Db, coach: string, id: string): Promise<{ avatar_path: string | null }> {
+  const { data, error } = await db.from('students').select('avatar_path').eq('coach_id', coach).eq('id', id).maybeSingle()
+  if (error) dbError(error)
+  if (!data) throw new ApiError('NOT_FOUND', 404)
+  return data as { avatar_path: string | null }
+}
+export async function putAvatar(ctx: Ctx, id: string): Promise<Response> {
+  const coach = coachId(ctx)
+  const { db } = await authed(ctx)
+  const student = await ownedStudent(db, coach, id)
+  const { bytes, mime } = await readImage(ctx.request)
+  const path = avatarPath(coach, id, mime)
+  const storage = adminDb().storage.from(AVATAR_BUCKET)
+  const { error: uploadError } = await storage.upload(path, bytes, { contentType: mime, upsert: false, cacheControl: '31536000' })
+  if (uploadError) throw new ApiError('STORAGE_UNAVAILABLE', 503)
+  const { error } = await db.from('students').update({ avatar_path: path }).eq('coach_id', coach).eq('id', id)
+  if (error) { await storage.remove([path]); dbError(error) }
+  if (student.avatar_path) await storage.remove([student.avatar_path]).catch(() => undefined)
+  const { data: signed } = await storage.createSignedUrl(path, AVATAR_URL_TTL)
+  return json({ data: { avatar_path: path, avatar_url: signed?.signedUrl ?? null } }, ctx)
+}
+export async function deleteAvatar(ctx: Ctx, id: string): Promise<Response> {
+  const coach = coachId(ctx)
+  const { db } = await authed(ctx)
+  const student = await ownedStudent(db, coach, id)
+  if (student.avatar_path) {
+    const { error } = await db.from('students').update({ avatar_path: null }).eq('coach_id', coach).eq('id', id)
+    if (error) dbError(error)
+    await adminDb().storage.from(AVATAR_BUCKET).remove([student.avatar_path]).catch(() => undefined)
+  }
+  return json({ ok: true }, ctx)
 }
 export async function archiveStudent(ctx: Ctx, id: string): Promise<Response> {
   const { db } = await authed(ctx)
@@ -199,9 +248,43 @@ export async function listCharges(ctx: Ctx): Promise<Response> {
 export async function getCharge(ctx: Ctx, id: string): Promise<Response> {
   return one(ctx, 'charge_balances', coachId(ctx), id)
 }
+type PaymentFilters = { from: string | null; to: string | null; method: string | null; group: string | null; student: string | null; q: string | null; status: string | null }
+function instantParam(ctx: Ctx, name: string): string | null {
+  const value = ctx.url.searchParams.get(name)
+  if (!value) return null
+  if (value.length > 40 || Number.isNaN(Date.parse(value))) throw new ApiError('INVALID_INPUT')
+  return new Date(value).toISOString()
+}
+function paymentFilters(ctx: Ctx): PaymentFilters {
+  const params = ctx.url.searchParams
+  const method = params.get('method')
+  if (method && method !== 'cash' && method !== 'card_transfer') throw new ApiError('INVALID_INPUT')
+  const status = params.get('status')
+  if (status && status !== 'active' && status !== 'reversed') throw new ApiError('INVALID_INPUT')
+  // Name search: plain text only; LIKE wildcards are escaped so input matches literally.
+  const raw = (params.get('q') ?? '').trim().slice(0, 60)
+  const q = raw ? raw.replace(/[\\%_]/g, char => '\\' + char) : null
+  return { from: instantParam(ctx, 'from'), to: instantParam(ctx, 'to'), method, group: uuidParam(ctx, 'group_id'), student: uuidParam(ctx, 'student_id'), q, status }
+}
 export async function listPayments(ctx: Ctx): Promise<Response> {
-  const student = uuidParam(ctx, 'student_id')
-  return recent(ctx, 'payment_summaries', coachId(ctx), 'received_at', q => student ? q.eq('student_id', student) : q)
+  const f = paymentFilters(ctx)
+  return recent(ctx, 'payment_summaries', coachId(ctx), 'received_at', q => {
+    if (f.student) q = q.eq('student_id', f.student)
+    if (f.from) q = q.gte('received_at', f.from)
+    if (f.to) q = q.lt('received_at', f.to)
+    if (f.method) q = q.eq('method', f.method)
+    if (f.group) q = q.contains('group_ids', [f.group])
+    if (f.q) q = q.ilike('full_name', `%${f.q}%`)
+    if (f.status === 'active') q = q.is('reversed_at', null)
+    if (f.status === 'reversed') q = q.not('reversed_at', 'is', null)
+    return q
+  })
+}
+export async function getPaymentTotals(ctx: Ctx): Promise<Response> {
+  const f = paymentFilters(ctx)
+  const { db } = await authed(ctx)
+  const data = await rpc(db, 'payment_totals', { p_coach: coachId(ctx), p_from: f.from, p_to: f.to, p_method: f.method, p_group: f.group, p_q: f.q })
+  return json({ data }, ctx)
 }
 export async function getPayment(ctx: Ctx, id: string): Promise<Response> {
   return one(ctx, 'payment_summaries', coachId(ctx), id)
@@ -305,7 +388,8 @@ export async function manualReminder(ctx: Ctx): Promise<Response> {
   return json({ data: result }, ctx, 202)
 }
 export async function reminderHistory(ctx: Ctx): Promise<Response> {
-  return recent(ctx, 'reminder_history', coachId(ctx), 'created_at')
+  const student = uuidParam(ctx, 'student_id')
+  return recent(ctx, 'reminder_history', coachId(ctx), 'created_at', q => student ? q.eq('student_id', student) : q)
 }
 export async function resolveReminder(ctx: Ctx, id: string): Promise<Response> {
   const body = await readJson(ctx.request) as { action?: string }
