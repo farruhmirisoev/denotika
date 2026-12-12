@@ -3,7 +3,7 @@ import {
   planInput, profileInput, reminderRuleInput, reversalInput, studentInput, subscriptionInput, templateInput,
 } from '@denotika/contracts'
 import { dbError, rpc, type Db } from '../../_shared/database.ts'
-import { ApiError, env, idempotencyKey, pageParams, readJson } from '../../_shared/http.ts'
+import { ApiError, env, idempotencyKey, offsetParams, pageParams, readJson } from '../../_shared/http.ts'
 import { hashSecret, randomToken } from '../../_shared/security.ts'
 import { authed, coachId, json, type Ctx } from '../../_shared/context.ts'
 
@@ -22,6 +22,25 @@ async function page(ctx: Ctx, view: string, coach: string, apply?: (q: Query) =>
   const rows = (data ?? []) as Row[]
   const next = rows.length === limit ? String(rows[rows.length - 1].id) : null
   return json({ data: rows, next_cursor: next }, ctx)
+}
+
+// Newest-first page ordered by a timestamp column, offset-paged.
+async function recent(ctx: Ctx, view: string, coach: string, column: string, apply?: (q: Query) => Query): Promise<Response> {
+  const { limit, offset } = offsetParams(ctx.url)
+  const { db } = await authed(ctx)
+  let q: Query = db.from(view).select('*').eq('coach_id', coach)
+  if (apply) q = apply(q)
+  const { data, error } = await q.order(column, { ascending: false }).order('id', { ascending: false }).range(offset, offset + limit - 1)
+  if (error) dbError(error)
+  const rows = (data ?? []) as Row[]
+  return json({ data: rows, next_cursor: rows.length === limit ? String(offset + limit) : null }, ctx)
+}
+
+const UUID = /^[a-f0-9-]{36}$/
+function uuidParam(ctx: Ctx, name: string): string | null {
+  const value = ctx.url.searchParams.get(name)
+  if (value && !UUID.test(value)) throw new ApiError('INVALID_INPUT')
+  return value
 }
 
 async function one(ctx: Ctx, view: string, coach: string, id: string): Promise<Response> {
@@ -169,14 +188,20 @@ export async function archiveSubscription(ctx: Ctx, id: string): Promise<Respons
   return json({ ok: true }, ctx)
 }
 export async function listCharges(ctx: Ctx): Promise<Response> {
-  const student = ctx.url.searchParams.get('student_id')
-  return page(ctx, 'charge_balances', coachId(ctx), q => student ? q.eq('student_id', student) : q)
+  const student = uuidParam(ctx, 'student_id')
+  const collection = uuidParam(ctx, 'collection_id')
+  return page(ctx, 'charge_balances', coachId(ctx), q => {
+    if (student) q = q.eq('student_id', student)
+    if (collection) q = q.eq('collection_id', collection)
+    return q
+  })
 }
 export async function getCharge(ctx: Ctx, id: string): Promise<Response> {
   return one(ctx, 'charge_balances', coachId(ctx), id)
 }
 export async function listPayments(ctx: Ctx): Promise<Response> {
-  return page(ctx, 'payment_summaries', coachId(ctx))
+  const student = uuidParam(ctx, 'student_id')
+  return recent(ctx, 'payment_summaries', coachId(ctx), 'received_at', q => student ? q.eq('student_id', student) : q)
 }
 export async function getPayment(ctx: Ctx, id: string): Promise<Response> {
   return one(ctx, 'payment_summaries', coachId(ctx), id)
@@ -197,7 +222,7 @@ export async function reversePayment(ctx: Ctx, id: string): Promise<Response> {
   return json({ data: result }, ctx, 201)
 }
 export async function listCollections(ctx: Ctx): Promise<Response> {
-  return page(ctx, 'collection_summaries', coachId(ctx))
+  return recent(ctx, 'collection_summaries', coachId(ctx), 'created_at')
 }
 export async function getCollection(ctx: Ctx, id: string): Promise<Response> {
   return one(ctx, 'collection_summaries', coachId(ctx), id)
@@ -210,9 +235,12 @@ export async function createCollection(ctx: Ctx): Promise<Response> {
 }
 export async function collectionPayments(ctx: Ctx, id: string): Promise<Response> {
   const { db } = await authed(ctx)
-  const { data, error } = await db.from('collection_payments').select('*').eq('collection_id', id).limit(500)
+  // collection_payments has no coach_id; scope through the coach's own collection.
+  const { data: owned, error: ownErr } = await db.from('extra_collections').select('id').eq('coach_id', coachId(ctx)).eq('id', id).maybeSingle()
+  if (ownErr) dbError(ownErr)
+  if (!owned) throw new ApiError('NOT_FOUND', 404)
+  const { data, error } = await db.from('collection_payments').select('*').eq('collection_id', id).order('received_at', { ascending: false }).limit(500)
   if (error) dbError(error)
-  void coachId(ctx)
   return json({ data: data ?? [] }, ctx)
 }
 export async function collectionReminders(ctx: Ctx, id: string): Promise<Response> {
@@ -241,10 +269,23 @@ export async function createRule(ctx: Ctx): Promise<Response> {
   return json({ ok: true }, ctx, 201)
 }
 export async function patchRule(ctx: Ctx, id: string): Promise<Response> {
-  const data = reminderRuleInput.partial().parse(await readJson(ctx.request))
+  const body = await readJson(ctx.request) as Row
+  // Partial update: only fields actually sent (the schema's enabled default
+  // must not flip a rule back on when just the text is edited).
+  const data = reminderRuleInput.partial().parse(body)
+  const patch = Object.fromEntries(Object.entries(data).filter(([key]) => key in body))
+  if (!Object.keys(patch).length) throw new ApiError('INVALID_INPUT')
   const { db } = await authed(ctx)
-  const { error } = await db.from('reminder_rules').update(data).eq('coach_id', coachId(ctx)).eq('id', id)
+  const { data: rows, error } = await db.from('reminder_rules').update(patch).eq('coach_id', coachId(ctx)).eq('id', id).select('id')
   if (error) dbError(error)
+  if (!rows?.length) throw new ApiError('NOT_FOUND', 404)
+  return json({ ok: true }, ctx)
+}
+export async function deleteRule(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  const { data: rows, error } = await db.from('reminder_rules').delete().eq('coach_id', coachId(ctx)).eq('id', id).select('id')
+  if (error) dbError(error)
+  if (!rows?.length) throw new ApiError('NOT_FOUND', 404)
   return json({ ok: true }, ctx)
 }
 export async function listTemplates(ctx: Ctx): Promise<Response> {
@@ -264,7 +305,7 @@ export async function manualReminder(ctx: Ctx): Promise<Response> {
   return json({ data: result }, ctx, 202)
 }
 export async function reminderHistory(ctx: Ctx): Promise<Response> {
-  return page(ctx, 'reminder_history', coachId(ctx))
+  return recent(ctx, 'reminder_history', coachId(ctx), 'created_at')
 }
 export async function resolveReminder(ctx: Ctx, id: string): Promise<Response> {
   const body = await readJson(ctx.request) as { action?: string }

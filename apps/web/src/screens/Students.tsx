@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { ChevronRight, Plus, Search, X } from 'lucide-react'
-import { formatSom, phone as phoneSchema, studentInput, parseSom, type Group, type Plan } from '@denotika/contracts'
-import { api, idemKey, type Page } from '../lib/api.ts'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ChevronRight, Plus, Search } from 'lucide-react'
+import { phone as phoneSchema, studentInput, parseSom, type Group, type Plan } from '@denotika/contracts'
+import { formatSom } from '@denotika/contracts/money'
+import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Avatar, Button, Card, DatePicker, Empty, ErrorState, Field, IconButton, Input, Loading, Screen, Select } from '../ui.tsx'
+import { Avatar, Button, Card, DatePicker, Empty, ErrorState, Field, IconButton, Input, ListSkeleton, Screen, Select, Sheet } from '../ui.tsx'
 import { somInputValue } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import type { Student } from '@denotika/contracts'
@@ -21,10 +22,10 @@ function AddStudent({ onDone }: { onDone: () => void }) {
   const [planId, setPlanId] = useState('')
   const [amount, setAmount] = useState('')
   const [startsOn, setStartsOn] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
 
-  const plans = useQuery({ queryKey: ['plans', coachId], queryFn: () => api<Page<Plan>>('GET', '/plans') })
-  const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => api<Page<Group>>('GET', '/groups') })
+  const plans = useQuery({ queryKey: ['plans', coachId], queryFn: () => fetchAll<Plan>('/plans') })
+  const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => fetchAll<Group>('/groups') })
 
   const pickPlan = (id: string) => {
     setPlanId(id)
@@ -50,14 +51,15 @@ function AddStudent({ onDone }: { onDone: () => void }) {
     onSuccess: () => {
       haptic('success')
       void queryClient.invalidateQueries({ queryKey: ['students'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', coachId] })
+      void queryClient.invalidateQueries({ queryKey: ['groups', coachId] })
       onDone()
     },
-    onError: e => { setError((e as Error).message); haptic('error') },
+    onError: e => { setError(e); haptic('error') },
   })
 
   return (
-    <Card>
-      <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(''); create.mutate() }}>
+      <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); create.mutate() }}>
         <Field label="O‘quvchi ismi">
           <Input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Jasur Nazarov" />
         </Field>
@@ -89,50 +91,61 @@ function AddStudent({ onDone }: { onDone: () => void }) {
             </Field>
           </>
         )}
-        {error && <ErrorState message={error} />}
-        <div className="flex gap-2">
-          <Button type="submit" full loading={create.isPending} disabled={!phoneSchema.safeParse(parentPhone.trim()).success || (!!planId && (!planMinor || !startsOn))}>Qo‘shish</Button>
-          <Button type="button" variant="ghost" onClick={onDone}>Bekor</Button>
-        </div>
+        {error ? <ErrorState error={error} /> : null}
+        <Button type="submit" full loading={create.isPending} disabled={!phoneSchema.safeParse(parentPhone.trim()).success || (!!planId && (!planMinor || !startsOn))}>Qo‘shish</Button>
       </form>
-    </Card>
   )
 }
 
-type Filter = 'all' | 'debt' | 'paid'
+type Filter = 'all' | 'debt' | 'paid' | 'unlinked'
 
 export function Students() {
   const { coachId } = useAuth()
   const [adding, setAdding] = useState(false)
-  const [filter, setFilter] = useState<Filter>('all')
-  const [query, setQuery] = useState('')
+  // Filter and search live in the URL so they survive opening a student and
+  // coming back (and so other screens can deep-link, e.g. ?filter=unlinked).
+  const [params, setParams] = useSearchParams()
+  const filter = (['all', 'debt', 'paid', 'unlinked'].includes(params.get('filter') ?? '') ? params.get('filter') : 'all') as Filter
+  const query = params.get('q') ?? ''
+  const update = (key: string, value: string) => setParams(prev => {
+    const next = new URLSearchParams(prev)
+    if (value && !(key === 'filter' && value === 'all')) next.set(key, value); else next.delete(key)
+    return next
+  }, { replace: true })
+  const setFilter = (value: Filter) => update('filter', value)
+  const setQuery = (value: string) => update('q', value)
   const list = useQuery({
     queryKey: ['students', coachId],
-    queryFn: () => api<Page<Student>>('GET', '/students'),
+    queryFn: () => fetchAll<Student>('/students'),
   })
-  const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => api<Page<Group>>('GET', '/groups') })
-  const plans = useQuery({ queryKey: ['plans', coachId], queryFn: () => api<Page<Plan>>('GET', '/plans') })
+  const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => fetchAll<Group>('/groups') })
+  const plans = useQuery({ queryKey: ['plans', coachId], queryFn: () => fetchAll<Plan>('/plans') })
 
   const all = list.data?.data ?? []
   const owes = (student: Student) => BigInt(student.balance_minor) > 0n
-  const counts = { all: all.length, debt: all.filter(owes).length, paid: all.filter(s => !owes(s)).length }
+  const unlinked = (student: Student) => student.connection_status !== 'linked'
+  const counts = { all: all.length, debt: all.filter(owes).length, paid: all.filter(s => !owes(s)).length, unlinked: all.filter(unlinked).length }
   const needle = query.trim().toLowerCase()
+  const matches = (s: Student) => filter === 'all' || (filter === 'debt' ? owes(s) : filter === 'paid' ? !owes(s) : unlinked(s))
   const visible = all
-    .filter(s => filter === 'all' || (filter === 'debt' ? owes(s) : !owes(s)))
+    .filter(matches)
     .filter(s => !needle || s.full_name.toLowerCase().includes(needle) || s.parent_phone.includes(needle))
   const filters: { id: Filter; label: string }[] = [
     { id: 'all', label: 'Hammasi' },
     { id: 'debt', label: 'Qarzdor' },
     { id: 'paid', label: 'To‘lagan' },
+    ...(counts.unlinked > 0 || filter === 'unlinked' ? [{ id: 'unlinked' as const, label: 'Ulanmagan' }] : []),
   ]
 
   return (
     <Screen
       title="O‘quvchilar"
       subtitle={`${all.length} ta · ${groups.data?.data.length ?? 0} guruh`}
-      action={<IconButton label="O‘quvchi qo‘shish" onClick={() => setAdding(v => !v)}>{adding ? <X size={22} strokeWidth={2.6} /> : <Plus size={22} strokeWidth={2.8} />}</IconButton>}
+      action={<IconButton label="O‘quvchi qo‘shish" onClick={() => setAdding(true)}><Plus size={22} strokeWidth={2.8} /></IconButton>}
     >
-      {adding && <AddStudent onDone={() => setAdding(false)} />}
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Yangi o‘quvchi">
+        <AddStudent onDone={() => setAdding(false)} />
+      </Sheet>
       <div className="grid grid-cols-2 gap-2">
         <Link to="/app/groups" className="press block">
           <Card className="flex items-center justify-between gap-2 p-3">
@@ -178,9 +191,9 @@ export function Students() {
           </div>
         </div>
       )}
-      {list.isPending ? <Loading /> : null}
-      {list.isError ? <ErrorState message={(list.error as Error).message} onRetry={() => void list.refetch()} /> : null}
-      {list.data && all.length === 0 && !adding ? (
+      {list.isPending ? <ListSkeleton rows={6} /> : null}
+      {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
+      {list.data && all.length === 0 ? (
         <Empty title="Hozircha o‘quvchi yo‘q" hint="Birinchi o‘quvchini qo‘shing va to‘lovlarni kuzating." action={<Button onClick={() => setAdding(true)}>Qo‘shish</Button>} />
       ) : list.data && visible.length === 0 && all.length > 0 ? (
         <p className="py-6 text-center text-sm text-hint">Hech kim topilmadi</p>

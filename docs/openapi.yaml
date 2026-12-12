@@ -127,10 +127,12 @@ paths:
     patch: { summary: Update student contact fields }
   /charges:
     get:
-      summary: Charge balances, optionally filtered by student
-      parameters: [{ name: student_id, in: query, schema: { type: string } }]
+      summary: Charge balances, optionally filtered by student or collection
+      parameters: [{ name: student_id, in: query, schema: { type: string } }, { name: collection_id, in: query, schema: { type: string } }]
   /payments:
-    get: { summary: List payments }
+    get:
+      summary: List payments, newest first (offset cursor)
+      parameters: [{ name: student_id, in: query, schema: { type: string } }, { $ref: '#/components/parameters/limit' }]
     post:
       summary: Record a payment allocating to one or more charges (rejects overpayment)
       requestBody:
@@ -139,15 +141,22 @@ paths:
   /payments/{id}/reversal:
     post: { summary: Reverse a payment, retaining history }
   /collections:
-    get: { summary: List collections }
+    get: { summary: List collections, newest first (offset cursor) }
     post: { summary: Create a tournament/exam collection (locks a charge per audience member) }
+  /collections/{id}:
+    get: { summary: Collection summary }
+  /collections/{id}/payments:
+    get: { summary: Payments allocated to this collection's charges }
   /collections/{id}/reminders:
     post: { summary: Queue reminders for all unpaid collection members }
   /reminder-rules:
     get: { summary: List automated reminder rules }
     post: { summary: Create a reminder rule }
+  /reminder-rules/{id}:
+    patch: { summary: Update a rule (only the fields sent) }
+    delete: { summary: Delete a rule }
   /reminder-history:
-    get: { summary: Reminder delivery history }
+    get: { summary: Reminder delivery history, newest first (offset cursor) }
   /reminder-history/{id}/resolve:
     post: { summary: Retry or dismiss a failed reminder }
   /invites:

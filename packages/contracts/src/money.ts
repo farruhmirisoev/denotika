@@ -9,7 +9,9 @@ export function parseSom(value: string): string {
 export function formatSom(value: string): string {
   const amount = BigInt(value)
   const abs = amount < 0n ? -amount : amount
-  const whole = new Intl.NumberFormat('uz-UZ').format(abs / 100n)
+  // Fixed Uzbek grouping (non-breaking space). Intl's uz-UZ data is missing in
+  // some Telegram WebViews and falls back to "1,250,000".
+  const whole = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')
   const fraction = abs % 100n
   return `${amount < 0n ? '−' : ''}${whole}${fraction ? `,${String(fraction).padStart(2, '0')}` : ''}`
 }

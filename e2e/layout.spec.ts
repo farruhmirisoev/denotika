@@ -9,6 +9,7 @@ const routes = [
   `/app/students/${uuid(101)}`,
   `/app/students/${uuid(103)}`,
   '/app/collections',
+  `/app/collections/${uuid(401)}`,
   '/app/reminders',
   '/app/groups',
   `/app/groups/${uuid(11)}`,

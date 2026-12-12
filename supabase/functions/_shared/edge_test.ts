@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert'
-import { readJson, corsHeaders, pageParams } from './http.ts'
+import { readJson, corsHeaders, offsetParams, pageParams } from './http.ts'
 import { handleApi } from '../api/index.ts'
 import { handleWebhook } from '../telegram-webhook/index.ts'
 import { handleWorker } from '../reminder-worker/index.ts'
@@ -26,6 +26,8 @@ Deno.test('bounded JSON, exact CORS and pagination validation', async () => {
   await assert.rejects(readJson(new Request('https://example', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'a'.repeat(32769) })), /BODY_TOO_LARGE/)
   assert.throws(() => corsHeaders(new Request('https://example', { headers: { origin: 'https://evil.example' } })), /ORIGIN_DENIED/)
   assert.throws(() => pageParams(new URL('https://example?limit=1000')), /INVALID_LIMIT/)
+  assert.deepEqual(offsetParams(new URL('https://example?limit=20&cursor=40')), { limit: 20, offset: 40 })
+  assert.throws(() => offsetParams(new URL('https://example?cursor=-1')), /INVALID_CURSOR/)
 })
 
 async function signInitData(fields: Record<string, string>, token: string): Promise<string> {

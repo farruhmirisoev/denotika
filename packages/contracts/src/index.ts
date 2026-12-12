@@ -46,7 +46,7 @@ export type Student = { id: string; coach_id: string; full_name: string; phone: 
 export type Charge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; full_name?: string }
 export type Payment = { id: string; student_id: string; full_name: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null }
 export type Collection = { id: string; title: string; kind: string; due_date: string; amount_minor: string; total_minor: string; collected_minor: string; student_count: number; paid_count: number }
-export type Reminder = { id: string; student_name: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }
+export type Reminder = { id: string; student_id: string; student_name: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }
 export type Summary = { collected_minor: string; expected_minor: string; debt_minor: string; total_arrears_minor: string; debtor_count: number; student_count: number; paid_count: number; active_collections: number }
 export type Plan = { id: string; name: string; amount_minor: string; archived_at?: string | null }
 export type Group = { id: string; name: string; description: string; student_count?: number }
@@ -55,3 +55,5 @@ export type Session = { token: string; status: 'active' | 'contact_required' | '
 export type ApiResponse<T> = { data: T; next_cursor?: string | null; request_id?: string }
 export type ApiFailure = { error: { code: string; message: string }; request_id: string }
 
+
+export * from './reminder.ts'

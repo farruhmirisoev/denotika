@@ -5,6 +5,7 @@ import { api } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Button, Card, ErrorState, Field, Input, Logo, Screen } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
+import { errorMessage } from '../lib/errors.ts'
 
 // First-run coach profile. Saving creates the coach's first context, after
 // which the session bootstrap returns it and the app switches to the coach view.
@@ -32,7 +33,7 @@ export function Onboarding() {
       return api('PATCH', '/profile', parsed.data)
     },
     onSuccess: () => { haptic('success'); refresh() },
-    onError: error => { setFormError((error as Error).message); haptic('error') },
+    onError: error => { setFormError(errorMessage(error)); haptic('error') },
   })
 
   return (

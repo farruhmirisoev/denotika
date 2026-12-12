@@ -36,24 +36,54 @@ export async function api<T>(method: string, path: string, body?: unknown, key?:
   if (sessionToken) headers['x-app-session'] = sessionToken
   if (coachContext) headers['x-coach-id'] = coachContext
   if (key) headers['idempotency-key'] = key
-  const response = await fetch(`${BASE}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  let response: Response
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new ApiClientError('NETWORK', 'NETWORK', 0)
+  }
   const text = await response.text()
-  const parsed = text ? (JSON.parse(text) as unknown) : null
+  const parsed: unknown = (() => { try { return text ? JSON.parse(text) : null } catch { return null } })()
   if (!response.ok) {
     const failure = parsed && typeof parsed === 'object' && 'error' in parsed
       ? (parsed as ApiFailure).error
-      : { code: 'NETWORK', message: response.statusText }
+      : { code: response.status === 429 ? 'RATE_LIMITED' : response.status >= 500 ? 'DATABASE_UNAVAILABLE' : 'NETWORK', message: response.statusText }
     throw new ApiClientError(failure.code, failure.message, response.status)
   }
+  if (text && parsed === null) throw new ApiClientError('DATABASE_UNAVAILABLE', 'BAD_RESPONSE', response.status)
   return parsed as T
 }
 
 // Convenience: list endpoints return { data, next_cursor }.
 export type Page<T> = { data: T[]; next_cursor?: string | null }
+
+function withParams(path: string, params: Record<string, string | null | undefined>): string {
+  const query = Object.entries(params).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`).join('&')
+  return query ? `${path}${path.includes('?') ? '&' : '?'}${query}` : path
+}
+
+/** One page of a list endpoint (for infinite "show more" lists). */
+export function apiPage<T>(path: string, cursor?: string | null, limit = 30): Promise<Page<T>> {
+  return api<Page<T>>('GET', withParams(path, { limit: String(limit), cursor }))
+}
+
+/** Every row of a list endpoint, following next_cursor (rosters, groups, plans
+ * — lists the app searches and filters client-side, so they must be complete). */
+export async function fetchAll<T>(path: string, maxPages = 50): Promise<Page<T>> {
+  const rows: T[] = []
+  let cursor: string | null | undefined = null
+  for (let i = 0; i < maxPages; i++) {
+    const page: Page<T> = await apiPage<T>(path, cursor, 100)
+    rows.push(...page.data)
+    cursor = page.next_cursor
+    if (!cursor) break
+  }
+  return { data: rows, next_cursor: null }
+}
 
 export async function bootstrapSession(startParam?: string): Promise<Session> {
   const result = await api<Session>('POST', '/auth/session', startParam ? { start_param: startParam } : {})

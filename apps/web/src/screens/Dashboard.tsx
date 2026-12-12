@@ -5,7 +5,8 @@ import type { Summary } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
 import { api, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Avatar, Card, Chip, Empty, ErrorState, Eyebrow, Loading, LogoTile, Progress, Screen, SectionTitle } from '../ui.tsx'
+import { Avatar, Card, Chip, DashboardSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, LogoTile, Progress, Screen, SectionTitle } from '../ui.tsx'
+import { formatSomCompact } from '../lib/money.ts'
 import { formatDateDisplay } from '../lib/format.ts'
 
 // Intl has no reliable Uzbek month names in every WebView, so spell them out.
@@ -26,8 +27,8 @@ export function Dashboard() {
     queryFn: () => api<Page<Debtor>>('GET', '/dashboard/debtors'),
   })
 
-  if (summary.isPending) return <Loading />
-  if (summary.isError) return <Screen title="Bosh sahifa"><ErrorState message={(summary.error as Error).message} onRetry={() => void summary.refetch()} /></Screen>
+  if (summary.isPending) return <DashboardSkeleton />
+  if (summary.isError) return <Screen title="Bosh sahifa"><ErrorState error={summary.error} onRetry={() => void summary.refetch()} /></Screen>
 
   const data = summary.data?.data
   const students = data?.student_count ?? 0
@@ -61,14 +62,11 @@ export function Dashboard() {
             </svg>
             <div className="relative space-y-3">
               <Eyebrow>{month} · yig‘ildi</Eyebrow>
-              <p className="flex items-baseline gap-2">
-                <span className="num text-[2.6rem] leading-none text-accent">{formatSom(data?.collected_minor ?? '0')}</span>
-                <span className="text-sm font-semibold text-hint">so‘m</span>
-              </p>
+              <HeroAmount minor={data?.collected_minor ?? '0'} tone="accent" />
               <Progress value={students ? paid / students : 0} />
               <div className="flex justify-between gap-2 text-xs text-hint">
                 <span><b className="text-text">{paid}</b> / {students} to‘lagan</span>
-                <span>Kutilmoqda: <b className="text-text">{formatSom(data?.expected_minor ?? '0')}</b></span>
+                <span>Kutilgan: <b className="text-text">{formatSomCompact(data?.expected_minor ?? '0')}</b> so‘m</span>
               </div>
             </div>
           </Card>
@@ -76,7 +74,7 @@ export function Dashboard() {
           <div className="grid grid-cols-2 gap-3">
             <Card className="space-y-2 p-3.5">
               <Eyebrow>Qarzdorlik</Eyebrow>
-              <p className="num truncate text-[1.3rem] leading-none text-danger">{formatSom(data?.total_arrears_minor ?? '0')}</p>
+              <p className="num truncate text-[1.3rem] leading-none text-danger">{formatSomCompact(data?.total_arrears_minor ?? '0')}<span className="ml-1 text-xs font-semibold not-italic text-hint">so‘m</span></p>
               <p className="text-xs text-hint">{debtorsCount} o‘quvchi</p>
             </Card>
             <Link to="/app/students" className="press block">
@@ -100,7 +98,8 @@ export function Dashboard() {
               ? <Link to="/app/collections"><Chip tone="warning">{data.active_collections} faol yig‘im</Chip></Link>
               : undefined}
             >Qarzdorlar</SectionTitle>
-            {debtors.isPending ? <Loading /> : null}
+            {debtors.isPending ? <ListSkeleton rows={3} /> : null}
+            {debtors.isError ? <ErrorState error={debtors.error} onRetry={() => void debtors.refetch()} /> : null}
             {debtors.data?.data.length === 0 ? (
               <Empty title="Qarzdorlar yo‘q" hint="Barcha to‘lovlar o‘z vaqtida qabul qilingan." />
             ) : (

@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } 
 import { lazy, Suspense, useEffect } from 'react'
 import { AuthProvider, useAuth } from './session.tsx'
 import { applyTheme, haptic, onThemeChanged, useBackButton } from './lib/telegram.ts'
-import { Card, ErrorState, Loading, Logo, Screen, Splash, Wordmark } from './ui.tsx'
+import { Button, Card, Logo, ScreenSkeleton, Splash, Wordmark } from './ui.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
 import { useRealtimeSync } from './lib/realtime.ts'
 
@@ -20,6 +20,7 @@ const Reminders = lazy(() => import('./screens/Reminders.tsx').then(m => ({ defa
 const Plans = lazy(() => import('./screens/Plans.tsx').then(m => ({ default: m.Plans })))
 const Groups = lazy(() => import('./screens/Groups.tsx').then(m => ({ default: m.Groups })))
 const GroupDetail = lazy(() => import('./screens/GroupDetail.tsx').then(m => ({ default: m.GroupDetail })))
+const CollectionDetail = lazy(() => import('./screens/CollectionDetail.tsx').then(m => ({ default: m.CollectionDetail })))
 const ParentView = lazy(() => import('./screens/Parent.tsx').then(m => ({ default: m.ParentView })))
 
 const queryClient = new QueryClient({
@@ -59,7 +60,7 @@ function CoachShell() {
   useRealtimeSync(true)
   return (
     <>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<ScreenSkeleton />}>
         <Outlet />
       </Suspense>
       <nav className="fixed inset-x-0 bottom-0 z-10 px-4 pb-[max(env(safe-area-inset-bottom),16px)]" aria-label="Asosiy bo‘limlar">
@@ -92,6 +93,19 @@ function CoachShell() {
   )
 }
 
+function StartError() {
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 text-center">
+      <Logo size={72} />
+      <div className="space-y-2">
+        <p className="display text-xl">Ulanib bo‘lmadi</p>
+        <p className="mx-auto max-w-xs text-sm text-hint">Internet aloqasini tekshiring va qayta urinib ko‘ring.</p>
+      </div>
+      <Button onClick={() => window.location.reload()}>Qayta urinish</Button>
+    </div>
+  )
+}
+
 function Gate() {
   const { phase, coaches } = useAuth()
   switch (phase) {
@@ -100,7 +114,7 @@ function Gate() {
     case 'loading':
       return <Splash />
     case 'error':
-      return <Screen title="Xatolik"><ErrorState message="Sessiyani ochib bo‘lmadi. Qayta urinib ko‘ring." /></Screen>
+      return <StartError />
     case 'contact_required':
       return <Verify />
     case 'onboarding':
@@ -129,6 +143,7 @@ function Root() {
           <Route path="students" element={<Students />} />
           <Route path="students/:id" element={<StudentDetail />} />
           <Route path="collections" element={<Collections />} />
+          <Route path="collections/:id" element={<CollectionDetail />} />
           <Route path="reminders" element={<Reminders />} />
           <Route path="plans" element={<Plans />} />
           <Route path="groups" element={<Groups />} />

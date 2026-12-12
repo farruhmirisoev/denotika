@@ -17,14 +17,18 @@ const COACH_ID = uuid(1)
 const GROUP_U12 = uuid(11)
 const GROUP_U14 = uuid(12)
 const PLAN_ID = uuid(21)
+const COLLECTION_ID = uuid(401)
 
 type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean }
-type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' }
+type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; collection_id?: string }
+type MRule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
 type MPayment = { id: string; student_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; allocations: { charge_id: string; amount_minor: string }[] }
 
 export class MockApi {
   readonly requests: Recorded[] = []
   readonly unmocked: string[] = []
+  /** Force a reply for `METHOD /path` (e.g. to simulate a server outage). */
+  readonly overrides = new Map<string, Reply>()
   linkStatus: 'pending' | 'active' = 'pending'
   onboarded = false
   private seq = 1000
@@ -38,8 +42,12 @@ export class MockApi {
   charges: MCharge[] = [
     { id: uuid(201), student_id: uuid(101), title: 'Dekabr · oylik', amount_minor: som(450_000), balance_minor: som(450_000), due_date: '2026-12-08', kind: 'subscription' },
     { id: uuid(202), student_id: uuid(103), title: 'Dekabr · oylik', amount_minor: som(500_000), balance_minor: som(500_000), due_date: '2026-12-05', kind: 'subscription' },
-    { id: uuid(203), student_id: uuid(103), title: 'Viloyat turniri', amount_minor: som(200_000), balance_minor: som(200_000), due_date: '2026-12-01', kind: 'collection' },
+    { id: uuid(203), student_id: uuid(103), title: 'Respublika turniri', amount_minor: som(200_000), balance_minor: som(200_000), due_date: '2026-12-01', kind: 'collection', collection_id: COLLECTION_ID },
     { id: uuid(204), student_id: uuid(102), title: 'Dekabr · oylik', amount_minor: som(450_000), balance_minor: '0', due_date: '2026-12-08', kind: 'subscription' },
+    { id: uuid(205), student_id: uuid(102), title: 'Respublika turniri', amount_minor: som(200_000), balance_minor: '0', due_date: '2026-12-01', kind: 'collection', collection_id: COLLECTION_ID },
+  ]
+  rules: MRule[] = [
+    { id: uuid(501), days_offset: -2, local_time: '09:00', template: 'Hurmatli ota-ona, {student_name} uchun {amount_due} so‘m to‘lov {due_date} kuni.', enabled: true },
   ]
   payments: MPayment[] = [
     { id: uuid(301), student_id: uuid(102), amount_minor: som(450_000), method: 'card_transfer', received_at: '2026-12-02T09:00:00Z', reversed_at: null, allocations: [{ charge_id: uuid(204), amount_minor: som(450_000) }] },
@@ -82,7 +90,29 @@ export class MockApi {
     return { ...base, status: 'active', contexts: [this.coach()] }
   }
 
+  collectionDto() {
+    const members = this.charges.filter(c => c.collection_id === COLLECTION_ID)
+    const total = members.reduce((sum, c) => sum + BigInt(c.amount_minor), 0n)
+    const balance = members.reduce((sum, c) => sum + BigInt(c.balance_minor), 0n)
+    return { id: COLLECTION_ID, title: 'Respublika turniri', kind: 'tournament', due_date: '2026-12-20', amount_minor: som(200_000), total_minor: total.toString(), collected_minor: (total - balance).toString(), student_count: members.length, paid_count: members.filter(c => c.balance_minor === '0').length }
+  }
+
+  chargeDto(c: MCharge) {
+    return { ...c, full_name: this.students.find(s => s.id === c.student_id)?.full_name ?? '' }
+  }
+
+  /** Mirror the API's paging: limit + opaque cursor (here: a row offset). */
   handle(method: string, path: string, body: Json | null, query = new URLSearchParams()): Reply {
+    const reply = this.overrides.get(`${method} ${path}`) ?? this.route(method, path, body, query)
+    const json = reply.json as { data?: unknown }
+    if (method !== 'GET' || reply.status !== 200 || !Array.isArray(json?.data) || !query.has('limit')) return reply
+    const limit = Number(query.get('limit'))
+    const offset = Number(query.get('cursor') ?? 0)
+    const rows = json.data.slice(offset, offset + limit)
+    return { status: 200, json: { data: rows, next_cursor: offset + limit < json.data.length ? String(offset + limit) : null } }
+  }
+
+  private route(method: string, path: string, body: Json | null, query: URLSearchParams): Reply {
     const ok = (json: unknown, status = 200): Reply => ({ status, json })
     const fail = (status: number, code: string, message: string): Reply => ({ status, json: { error: { code, message }, request_id: 'test' } })
     const key = `${method} ${path}`
@@ -121,7 +151,10 @@ export class MockApi {
         { id: GROUP_U14, name: 'U-14', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U14).length },
       ] })
       case 'GET /plans': return ok({ data: [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
-      case 'GET /payments': return ok({ data: this.payments.map(p => this.paymentDto(p)) })
+      case 'GET /payments': {
+        const studentId = query.get('student_id')
+        return ok({ data: this.payments.filter(p => !studentId || p.student_id === studentId).map(p => this.paymentDto(p)) })
+      }
       case 'POST /payments': {
         const allocations = (body?.allocations ?? []) as { charge_id: string; amount_minor: string }[]
         if (allocations.length === 0) return fail(422, 'EMPTY_ALLOCATIONS', 'no allocations')
@@ -141,9 +174,18 @@ export class MockApi {
         return ok({ data: this.paymentDto(payment) }, 201)
       }
       case 'POST /invites': return ok({ link: 'https://t.me/denotika_test_bot?start=inv_e2e' }, 201)
-      case 'GET /collections': return ok({ data: [{ id: uuid(401), title: 'Respublika turniri', kind: 'tournament', due_date: '2026-12-20', amount_minor: som(200_000), total_minor: som(800_000), collected_minor: som(200_000), student_count: 4, paid_count: 1 }] })
-      case 'GET /reminder-rules': return ok({ data: [{ id: uuid(501), days_offset: -2, local_time: '09:00', template: 'Hurmatli ota-ona, {student_name} uchun {amount_due} so‘m to‘lov {due_date} kuni.', enabled: true }] })
-      case 'GET /reminder-history': return ok({ data: [{ id: uuid(601), student_name: 'Jasur Nazarov', status: 'sent', recipient_label: 'Nodira (ona)', created_at: '2026-12-10T04:00:00Z', reason: null }] })
+      case 'GET /collections': return ok({ data: [this.collectionDto()] })
+      case 'POST /collections': return ok({ data: { id: uuid(++this.seq), student_count: this.students.length } }, 201)
+      case 'GET /reminder-rules': return ok({ data: this.rules })
+      case 'POST /reminder-rules': {
+        if (this.rules.some(r => r.days_offset === body?.days_offset && r.local_time === body?.local_time)) return fail(409, 'CONFLICT', 'CONFLICT')
+        this.rules.push({ id: uuid(++this.seq), days_offset: Number(body?.days_offset), local_time: String(body?.local_time), template: String(body?.template), enabled: body?.enabled !== false })
+        return ok({ ok: true }, 201)
+      }
+      case 'GET /reminder-history': return ok({ data: [
+        { id: uuid(601), student_id: uuid(101), student_name: 'Jasur Nazarov', status: 'sent', recipient_label: 'Nodira', created_at: '2026-12-10T04:00:00Z', sent_at: '2026-12-10T04:00:05Z', reason: null },
+        { id: uuid(602), student_id: uuid(103), student_name: 'Madina Aliyeva', status: 'unlinked', recipient_label: 'Zarina', created_at: '2026-12-10T04:00:00Z', sent_at: null, reason: null },
+      ] })
     }
 
     let m: RegExpMatchArray | null
@@ -153,7 +195,20 @@ export class MockApi {
     }
     if (method === 'GET' && path === '/charges') {
       const studentId = query.get('student_id')
-      return ok({ data: this.charges.filter(c => !studentId || c.student_id === studentId) })
+      const collectionId = query.get('collection_id')
+      return ok({ data: this.charges.filter(c => (!studentId || c.student_id === studentId) && (!collectionId || c.collection_id === collectionId)).map(c => this.chargeDto(c)) })
+    }
+    if (method === 'GET' && path === `/collections/${COLLECTION_ID}`) return ok({ data: this.collectionDto() })
+    if (method === 'GET' && path === `/collections/${COLLECTION_ID}/payments`) return ok({ data: [] })
+    if (method === 'POST' && path === `/collections/${COLLECTION_ID}/reminders`) {
+      const unpaidLinked = this.charges.filter(c => c.collection_id === COLLECTION_ID && c.balance_minor !== '0' && this.students.find(s => s.id === c.student_id)?.linked)
+      return ok({ queued: unpaidLinked.length }, 202)
+    }
+    if ((m = path.match(/^\/reminder-rules\/([^/]+)$/))) {
+      const rule = this.rules.find(r => r.id === m![1])
+      if (!rule) return fail(404, 'NOT_FOUND', 'NOT_FOUND')
+      if (method === 'PATCH') { Object.assign(rule, body); return ok({ ok: true }) }
+      if (method === 'DELETE') { this.rules = this.rules.filter(r => r !== rule); return ok({ ok: true }) }
     }
     if (method === 'POST' && (m = path.match(/^\/payments\/([^/]+)\/reversal$/))) {
       const payment = this.payments.find(p => p.id === m![1])

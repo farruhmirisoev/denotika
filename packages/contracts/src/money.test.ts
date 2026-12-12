@@ -5,7 +5,9 @@ describe('exact money and recurring obligations', () => {
   it('parses som without floating point and formats large bigint amounts', () => {
     expect(parseSom('250000.15')).toBe('25000015')
     expect(parseSom('90071992547409.99')).toBe('9007199254740999')
-    expect(formatSom('25000000')).toContain('250')
+    expect(formatSom('25000000')).toBe('250\u00a0000')
+    expect(formatSom('12500000005')).toBe('125\u00a0000\u00a0000,05')
+    expect(formatSom('-45000000')).toBe('−450\u00a0000')
   })
   it.each(['0', '-1', '1.234', '1e6', 'NaN', '', ' 2', '01'])('rejects invalid amount %s', value => {
     expect(() => parseSom(value)).toThrow()

@@ -57,10 +57,32 @@ export function Wordmark({ className = '' }: { className?: string }) {
   return <span className={`display leading-none ${className}`}>Denotika</span>
 }
 
-/** Full-screen brand loader shown while the session boots. */
-export function Splash({ label = 'Sessiya ochilmoqda…' }: { label?: string }) {
+/** Small brand spinner: a runner segment lapping the logo track. Inherits color. */
+export function RunLoader({ size = 18, className = '' }: { size?: number; className?: string }) {
   return (
-    <div className="relative flex min-h-full flex-col items-center justify-center gap-7 overflow-hidden px-8" role="status">
+    <svg viewBox="0 0 64 64" width={size} height={size} className={className} aria-hidden="true">
+      <g transform="translate(7 0) skewX(-9)" fill="none" strokeWidth={size < 28 ? 9 : 6.5} strokeLinecap="square">
+        <path d={TRACK} stroke="currentColor" opacity={0.22} />
+        <path d={TRACK} pathLength={100} stroke="currentColor" className="dn-run" />
+      </g>
+    </svg>
+  )
+}
+
+/** In-page brand loader (route chunks, first loads without a skeleton). */
+export function BrandLoader({ label }: { label?: string }) {
+  return (
+    <div className="flex min-h-[45vh] flex-col items-center justify-center gap-3 text-accent" role="status" aria-label={label ?? 'Yuklanmoqda'}>
+      <RunLoader size={46} />
+      {label && <span className="text-sm text-hint">{label}</span>}
+    </div>
+  )
+}
+
+/** Full-screen brand loader shown while the app starts. */
+export function Splash({ label }: { label?: string }) {
+  return (
+    <div className="relative flex min-h-full flex-col items-center justify-center gap-7 overflow-hidden px-8" role="status" aria-label={label ?? 'Yuklanmoqda'}>
       <Logo size={132} animated label="Denotika" />
       <div className="flex flex-col items-center gap-2">
         <Wordmark className="text-[2rem]" />
@@ -70,7 +92,7 @@ export function Splash({ label = 'Sessiya ochilmoqda…' }: { label?: string }) 
         <div className="h-[3px] w-28 overflow-hidden rounded-full bg-surface">
           <div className="h-full w-2/5 rounded-full bg-accent" style={{ animation: 'loader-slide 1.4s cubic-bezier(0.65,0,0.35,1) infinite' }} />
         </div>
-        <span className="text-[0.8rem] text-hint">{label}</span>
+        {label && <span className="text-[0.8rem] text-hint">{label}</span>}
       </div>
     </div>
   )

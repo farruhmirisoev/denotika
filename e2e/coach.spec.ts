@@ -59,6 +59,24 @@ test.describe('students', () => {
     await page.getByRole('textbox', { name: 'Qidirish' }).fill('bek')
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('Bekzod Sobirov')
+
+    // Filter + search survive opening a student and coming back.
+    await rows.first().click()
+    await page.goBack()
+    await expect(page.getByRole('textbox', { name: 'Qidirish' })).toHaveValue('bek')
+    await expect(rows).toHaveCount(1)
+  })
+
+  test('loads the whole roster past the first page', async ({ page, api }) => {
+    for (let i = 0; i < 130; i++) {
+      api.students.push({ id: uuid(2000 + i), full_name: `Sportchi ${String(i).padStart(3, '0')}`, group: 'U-12', group_id: null, parent_phone: '+998900000001', parent_name: '', linked: false })
+    }
+    await page.goto('/app/students')
+    await expect(page.getByRole('tab', { name: /Hammasi/ })).toContainText('134')
+    await page.getByRole('textbox', { name: 'Qidirish' }).fill('Sportchi 129')
+    await expect(page.locator('a[href^="/app/students/"]')).toHaveCount(1)
+    const listCalls = api.requests.filter(r => r.method === 'GET' && r.path === '/students')
+    expect(listCalls.some(r => r.query.get('cursor') === '100')).toBe(true)
   })
 
   test('adds a student', async ({ page, api }) => {
@@ -113,18 +131,35 @@ test.describe('payments', () => {
     const sheet = page.getByRole('dialog', { name: 'To‘lov qabul qilish' })
     await sheet.getByRole('textbox').fill('500000')
     await sheet.getByRole('button', { name: 'Tasdiqlash' }).click()
-    await expect(sheet.getByText('Summa qarzdorlikdan oshib ketdi')).toBeVisible()
+    await expect(sheet.getByText('Summa qarzdan oshib ketdi.')).toBeVisible()
     expect(api.last('POST', '/payments')).toBeUndefined()
   })
 
   test('reverses a payment and restores the debt', async ({ page, api }) => {
     await page.goto(`/app/students/${DILNOZA}`)
     await expect(page.getByText('Yopilgan')).toBeVisible()
-    await page.getByRole('button', { name: 'Bekor', exact: true }).click()
+    await page.getByRole('button', { name: 'Bekor qilish', exact: true }).click()
+    const confirm = page.getByRole('dialog', { name: 'To‘lovni bekor qilish' })
+    await expect(confirm).toContainText('qarz qayta ochiladi')
+    // A reason is required before the destructive button unlocks.
+    await expect(confirm.getByRole('button', { name: 'Bekor qilish' })).toBeDisabled()
+    expect(api.last('POST', /\/payments\/.+\/reversal$/)).toBeUndefined()
+    await confirm.getByRole('button', { name: 'Summa xato kiritilgan' }).click()
+    await confirm.getByRole('button', { name: 'Bekor qilish' }).click()
     await expect(page.getByText('Bekor qilingan')).toBeVisible()
-    expect(api.last('POST', /\/payments\/.+\/reversal$/)?.body).toMatchObject({ reason: expect.any(String) })
+    expect(api.last('POST', /\/payments\/.+\/reversal$/)?.body).toEqual({ reason: 'Summa xato kiritilgan' })
     await expect(page.getByText('Muddati o‘tgan', { exact: true }).first()).toBeVisible()
   })
+})
+
+test('server errors are shown in plain Uzbek, never as codes', async ({ page, api }) => {
+  api.overrides.set('GET /dashboard', { status: 503, json: { error: { code: 'DATABASE_UNAVAILABLE', message: 'DATABASE_UNAVAILABLE' }, request_id: 't' } })
+  await page.goto('/app')
+  await expect(page.getByRole('alert')).toContainText('Server vaqtincha ishlamayapti')
+  await expect(page.getByText('DATABASE_UNAVAILABLE')).toHaveCount(0)
+  api.overrides.clear()
+  await page.getByRole('button', { name: 'Qayta urinish' }).click()
+  await expect(page.getByText('Sardor Karimov')).toBeVisible()
 })
 
 test('parent invite link opens in Telegram', async ({ page }) => {

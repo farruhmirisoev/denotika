@@ -21,3 +21,22 @@ export function somInputValue(minor: string): string {
   const fraction = amount % 100n
   return fraction ? `${whole}.${String(fraction).padStart(2, '0')}` : String(whole)
 }
+
+/** Timestamp -> "12 Dek 2026" (or "12 Dek, 14:05" with time) in local time.
+ * Intl's Uzbek month names are unreliable across Telegram WebViews. */
+export function formatInstant(iso: string, withTime = false): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const day = `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`
+  if (!withTime) return `${day} ${date.getFullYear()}`
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  return date.getFullYear() === new Date().getFullYear() ? `${day}, ${time}` : `${day} ${date.getFullYear()}, ${time}`
+}
+
+export const COLLECTION_KINDS: Record<string, string> = { tournament: 'Turnir', exam: 'Imtihon', other: 'Boshqa' }
+
+/** Today's calendar date (YYYY-MM-DD) in the device's local time. */
+export function todayISO(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api.ts'
-import { Button, Card, Logo, Screen, Spinner } from '../ui.tsx'
+import { Button, Card, Logo, RunLoader, Screen } from '../ui.tsx'
 import { openBotChat } from '../lib/telegram.ts'
 
 // Contact-share is the sole verification: the coach shares their own contact with
@@ -29,7 +29,7 @@ export function Verify() {
             Bot chatiga o‘ting va “Telefon raqamni ulashish” tugmasini bosing. Raqam ulashilgach, ilova avtomatik ochiladi.
           </p>
           <Button full onClick={openBotChat}>Botni ochish</Button>
-          <div className="flex items-center gap-2 text-sm opacity-70"><Spinner /> Raqam kutilmoqda…</div>
+          <div className="flex items-center gap-2 text-sm text-hint"><span className="text-accent"><RunLoader size={18} /></span> Raqam ulashilishi kutilmoqda…</div>
         </div>
       </Card>
     </Screen>

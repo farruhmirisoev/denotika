@@ -54,6 +54,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'GET', pattern: ['reminder-rules'], handler: ctx => coach.listRules(ctx) },
   { method: 'POST', pattern: ['reminder-rules'], handler: ctx => coach.createRule(ctx) },
   { method: 'PATCH', pattern: ['reminder-rules', ':id'], handler: (ctx, p) => coach.patchRule(ctx, p.id) },
+  { method: 'DELETE', pattern: ['reminder-rules', ':id'], handler: (ctx, p) => coach.deleteRule(ctx, p.id) },
   { method: 'GET', pattern: ['reminder-templates'], handler: ctx => coach.listTemplates(ctx) },
   { method: 'POST', pattern: ['reminder-templates'], handler: ctx => coach.createTemplate(ctx) },
   { method: 'POST', pattern: ['reminders', 'manual'], handler: ctx => coach.manualReminder(ctx) },

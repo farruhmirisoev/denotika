@@ -1,7 +1,10 @@
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { ComponentProps, InputHTMLAttributes, ReactNode } from 'react'
 import { formatSom } from '@denotika/contracts/money'
 import { haptic } from './lib/telegram.ts'
-import { Logo } from './ui/Logo.tsx'
+import { errorMessage } from './lib/errors.ts'
+import { heroSize } from './lib/money.ts'
+import { BrandLoader, Logo, RunLoader } from './ui/Logo.tsx'
+import { Sheet } from './ui/Sheet.tsx'
 
 // Shared presentational primitives. All colors come from the Night Session
 // brand tokens in index.css (@theme), never hard-coded.
@@ -43,7 +46,7 @@ export function Button({ children, onClick, variant = 'primary', disabled, loadi
       disabled={disabled || loading}
       onClick={() => { haptic('light'); onClick?.() }}
     >
-      {loading ? <Spinner /> : null}
+      {loading ? <RunLoader size={18} /> : null}
       {children}
     </button>
   )
@@ -138,7 +141,7 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`input ${props.className ?? ''}`} />
 }
 
-export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea(props: ComponentProps<'textarea'>) {
   return <textarea {...props} className={`input ${props.className ?? ''}`} />
 }
 
@@ -146,7 +149,8 @@ export { Select, type Option } from './ui/Select.tsx'
 export { DatePicker } from './ui/DatePicker.tsx'
 export { TimePicker } from './ui/TimePicker.tsx'
 export { Sheet } from './ui/Sheet.tsx'
-export { Logo, LogoTile, Splash, Wordmark } from './ui/Logo.tsx'
+export { BrandLoader, Logo, LogoTile, RunLoader, Splash, Wordmark } from './ui/Logo.tsx'
+export { Skeleton, ListSkeleton, DetailSkeleton, DashboardSkeleton, ScreenSkeleton } from './ui/Skeleton.tsx'
 
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
@@ -157,22 +161,14 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   )
 }
 
+/** Inline brand spinner (kept as Spinner for small inline waits). */
 export function Spinner() {
-  return (
-    <span
-      className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent align-[-2px]"
-      aria-hidden="true"
-    />
-  )
+  return <RunLoader size={18} className="inline-block align-[-3px]" />
 }
 
-export function Loading({ label = 'Yuklanmoqda…' }: { label?: string }) {
-  return (
-    <div className="flex items-center justify-center gap-2.5 py-10 text-hint" role="status">
-      <span className="text-accent"><Spinner /></span>
-      <span className="text-sm">{label}</span>
-    </div>
-  )
+/** Route/first-load fallback. Prefer a shape-matched skeleton where possible. */
+export function Loading({ label }: { label?: string }) {
+  return <BrandLoader label={label} />
 }
 
 export function Empty({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
@@ -186,13 +182,66 @@ export function Empty({ title, hint, action }: { title: string; hint?: string; a
   )
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorState({ error, message, onRetry }: { error?: unknown; message?: string; onRetry?: () => void }) {
+  const text = message ?? errorMessage(error)
   return (
-    <div className="card border-flare/40 bg-flare/8 px-4 py-5 text-center">
-      <p className="font-semibold text-danger">Xatolik</p>
-      <p className="mt-1 text-sm text-hint">{message}</p>
+    <div className="card border-flare/40 bg-flare/8 px-4 py-4 text-center" role="alert">
+      <p className="text-sm text-text">{text}</p>
       {onRetry && <div className="mt-3 flex justify-center"><Button variant="ghost" onClick={onRetry}>Qayta urinish</Button></div>}
     </div>
+  )
+}
+
+/** Big scoreboard number with a unit; shrinks for long sums (100 mln+). */
+export function HeroAmount({ minor, tone = 'text' }: { minor: string; tone?: 'accent' | 'danger' | 'text' }) {
+  const text = formatSom(minor)
+  const color = tone === 'accent' ? 'text-accent' : tone === 'danger' ? 'text-danger' : 'text-text'
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2">
+      <span className={`num leading-none ${heroSize(text)} ${color}`}>{text}</span>
+      <span className="text-sm font-semibold text-hint">so‘m</span>
+    </p>
+  )
+}
+
+/** On/off toggle. */
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      className="switch disabled:opacity-50"
+      onClick={() => { haptic('selection'); onChange(!checked) }}
+    />
+  )
+}
+
+/** "Show more" control for paged lists. */
+export function LoadMore({ hasMore, loading, onClick }: { hasMore?: boolean; loading?: boolean; onClick: () => void }) {
+  if (!hasMore) return null
+  return <Button variant="ghost" full loading={loading} onClick={onClick}>Yana ko‘rsatish</Button>
+}
+
+/** Bottom-sheet confirmation for destructive or irreversible actions. */
+export function ConfirmSheet({ open, title, body, confirmLabel, onConfirm, onClose, loading, disabled, error, children }: {
+  open: boolean; title: string; body?: ReactNode; confirmLabel: string; onConfirm: () => void; onClose: () => void
+  loading?: boolean; disabled?: boolean; error?: unknown; children?: ReactNode
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <div className="space-y-4">
+        {body && <p className="text-sm text-hint">{body}</p>}
+        {children}
+        {error ? <ErrorState error={error} /> : null}
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="ghost" full onClick={onClose}>Ortga</Button>
+          <Button variant="danger" full loading={loading} disabled={disabled} onClick={onConfirm}>{confirmLabel}</Button>
+        </div>
+      </div>
+    </Sheet>
   )
 }
 

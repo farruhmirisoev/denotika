@@ -58,3 +58,12 @@ export function pageParams(url: URL): { limit: number; cursor: string | null } {
   if (cursor && !/^[a-f0-9-]{36}$/.test(cursor)) throw new ApiError('INVALID_CURSOR')
   return { limit, cursor }
 }
+/** Offset paging for newest-first lists (payments, reminder history), where a
+ * uuid keyset cursor would not follow time order. Cursor is a row offset. */
+export function offsetParams(url: URL): { limit: number; offset: number } {
+  const limit = Number(url.searchParams.get('limit') ?? 50)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new ApiError('INVALID_LIMIT')
+  const cursor = url.searchParams.get('cursor') ?? '0'
+  if (!/^\d{1,7}$/.test(cursor)) throw new ApiError('INVALID_CURSOR')
+  return { limit, offset: Number(cursor) }
+}

@@ -5,7 +5,7 @@ function harness(ready = true, response: unknown = { ok: true, result: { message
   const sent: string[] = []
   const port: WorkerPort = {
     claim: async () => [{ id: 'job', lease_id: 'lease' }],
-    prepare: async () => ready ? { ready: true, chat_id: '123', template: '{student_name}: {amount_due}', variables: { student_name: 'Ali', amount_due: '10005' }, attempt: 1 } : { ready: false, status: 'skipped' },
+    prepare: async () => ready ? { ready: true, chat_id: '123', template: '{student_name}: {amount_due} · {due_date}', variables: { student_name: 'Ali', amount_due: '125000005', due_date: '2027-01-05' }, attempt: 1 } : { ready: false, status: 'skipped' },
     finish: async (_job, outcome) => { finished.push(outcome) },
     send: async (_chat, text) => { sent.push(text); if (response instanceof Error) throw response; return response },
   }
@@ -14,7 +14,7 @@ function harness(ready = true, response: unknown = { ok: true, result: { message
 describe('bounded reminder dispatch', () => {
   it('formats exact money and records Telegram acceptance', async () => {
     const h = harness(); await runBatch(h.port)
-    expect(h.sent).toEqual(['Ali: 100.05'])
+    expect(h.sent).toEqual(['Ali: 1 250 000,05 · 5-yanvar'])
     expect(h.finished).toEqual([{ status: 'sent', messageId: 77 }])
   })
   it('never sends obligations settled before dispatch', async () => {

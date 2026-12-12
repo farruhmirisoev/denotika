@@ -1,4 +1,5 @@
 import { classifyTelegramResult, renderTemplate } from './security.ts'
+import { reminderAmount, reminderDate } from '../../../packages/contracts/src/reminder.ts'
 export type Job = { id: string; lease_id: string }
 export type Outcome = { status: string; messageId?: number; delay?: number }
 export type Prepared = { ready: false; status: string; delay?: number } | { ready: true; chat_id: string; template: string; variables: Record<string, string>; attempt: number }
@@ -23,10 +24,9 @@ export async function runBatch(port: WorkerPort): Promise<number> {
       let text: string
       try {
         const variables = { ...prepared.variables }
-        if (variables.amount_due) {
-          const minor = BigInt(variables.amount_due)
-          variables.amount_due = `${minor / 100n}${minor % 100n ? '.' + String(minor % 100n).padStart(2, '0') : ''}`
-        }
+        // Human formatting: "1 250 000" and "5-yanvar" rather than raw minor units / ISO dates.
+        if (variables.amount_due) variables.amount_due = reminderAmount(variables.amount_due)
+        if (variables.due_date) variables.due_date = reminderDate(variables.due_date)
         text = renderTemplate(prepared.template, variables)
       } catch {
         await port.finish(job, { status: 'failed' }, signal)

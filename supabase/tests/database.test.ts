@@ -136,6 +136,17 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     const result = (await scalar('select public.record_payment($1,$2,$3::jsonb) as result', [ids.coach, 'balance-key-0001', { method: 'cash', allocations: [{ charge_id: ids.charge, amount_minor: '10000' }] }]))!.result
     expect(result).toMatchObject({ balances: [{ id: ids.charge, balance_minor: '40000' }] })
   })
+  it('lets a coach delete only their own reminder rules', async () => {
+    await db.exec('reset role')
+    const foreign = (await scalar("insert into public.reminder_rules(coach_id,days_offset,local_time,template) values($1,-2,'10:00','x') returning id", [ids.otherCoach]))!.id
+    await asActor()
+    const own = (await scalar("insert into public.reminder_rules(coach_id,days_offset,local_time,template) values($1,-1,'09:00','y') returning id", [ids.coach]))!.id
+    expect((await db.query('delete from public.reminder_rules where id=$1 returning id', [foreign])).rows).toHaveLength(0)
+    expect((await db.query('delete from public.reminder_rules where id=$1 returning id', [own])).rows).toHaveLength(1)
+    await db.exec('reset role')
+    expect((await scalar('select count(*)::int as n from public.reminder_rules where id=$1', [foreign]))!.n).toBe(1)
+    await asActor()
+  })
   it('rejects Realtime-only tokens and revoked sessions for business data', async () => {
     await asActor(ids.user, ids.session, 'realtime')
     expect((await db.query('select * from public.students')).rows).toHaveLength(0)

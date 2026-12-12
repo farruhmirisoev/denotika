@@ -1,0 +1,59 @@
+// One place that turns API/validation error codes into plain Uzbek for coaches
+// and parents. Unknown codes fall back to a friendly generic line; raw codes
+// are never shown.
+
+const MESSAGES: Record<string, string> = {
+  NETWORK: 'Internet aloqasi yo‘q. Tarmoqni tekshirib, qayta urinib ko‘ring.',
+  TIMEOUT: 'Server javob bermadi. Birozdan so‘ng qayta urinib ko‘ring.',
+  RATE_LIMITED: 'Juda ko‘p urinish. Bir daqiqadan so‘ng qayta urinib ko‘ring.',
+  RESEND_TOO_SOON: 'Biroz kuting va qayta urinib ko‘ring.',
+  DATABASE_UNAVAILABLE: 'Server vaqtincha ishlamayapti. Birozdan so‘ng qayta urinib ko‘ring.',
+  INTERNAL_ERROR: 'Serverda xatolik yuz berdi. Qayta urinib ko‘ring.',
+  SERVER_CONFIGURATION: 'Serverda xatolik yuz berdi. Qayta urinib ko‘ring.',
+  TELEGRAM_UNAVAILABLE: 'Telegram bilan aloqa yo‘q. Birozdan so‘ng qayta urinib ko‘ring.',
+  SESSION_EXPIRED: 'Ilova uzoq vaqt ochiq qoldi. Uni yopib, qayta oching.',
+  SESSION_INACTIVE: 'Ilovani yopib, qayta oching.',
+  SESSION_REQUIRED: 'Ilovani yopib, qayta oching.',
+  TELEGRAM_AUTH_EXPIRED: 'Ilovani yopib, Telegram orqali qayta oching.',
+  CONTACT_REQUIRED: 'Avval telefon raqamingizni tasdiqlang.',
+  FORBIDDEN: 'Bu amal uchun ruxsat yo‘q.',
+  NOT_FOUND: 'Ma’lumot topilmadi — ehtimol, o‘chirilgan.',
+  CONFLICT: 'Bunday yozuv allaqachon mavjud.',
+  IDEMPOTENCY_CONFLICT: 'Bu amal allaqachon bajarilgan.',
+  INVALID_INPUT: 'Ma’lumotlarni to‘g‘ri kiriting.',
+  INVALID_AMOUNT: 'Summani to‘g‘ri kiriting (masalan, 450000).',
+  INVALID_ALLOCATION: 'Summani to‘g‘ri kiriting (masalan, 450000).',
+  EMPTY_ALLOCATIONS: 'Kamida bitta to‘lovga summa kiriting.',
+  OVERPAYMENT: 'Summa qarzdan oshib ketdi.',
+  DUPLICATE_CHARGE: 'Bir hisob ikki marta tanlangan.',
+  MIXED_STUDENTS: 'Bitta to‘lov faqat bitta o‘quvchi uchun bo‘lishi kerak.',
+  ALREADY_REVERSED: 'Bu to‘lov allaqachon bekor qilingan.',
+  NOTHING_DUE: 'Bu o‘quvchida to‘lanmagan qarz yo‘q.',
+  SUBSCRIPTION_ARCHIVED: 'Bu obuna to‘xtatilgan.',
+  EMPTY_AUDIENCE: 'Tanlangan guruhda o‘quvchi yo‘q.',
+  AUDIENCE_TOO_LARGE: 'Juda ko‘p o‘quvchi tanlangan.',
+  INVALID_AUDIENCE: 'Kimlar uchunligini tanlang.',
+  PHONE_MISMATCH: 'Telefon raqami mos kelmadi.',
+  INVALID_INVITE: 'Havola eskirgan yoki noto‘g‘ri. Murabbiydan yangisini so‘rang.',
+  INVALID_LOCAL_TIME: 'Vaqtni to‘g‘ri tanlang.',
+  INVALID_TIMEZONE: 'Vaqt mintaqasi noto‘g‘ri.',
+}
+
+export const GENERIC_ERROR = 'Nimadir xato ketdi. Qayta urinib ko‘ring.'
+
+export function errorCode(error: unknown): string {
+  if (!error) return ''
+  if (typeof error === 'string') return error
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string') return code
+  return (error as Error).message ?? ''
+}
+
+/** Plain-language message for any thrown value. Client-side form messages
+ * (already Uzbek sentences) pass through unchanged. */
+export function errorMessage(error: unknown): string {
+  const code = errorCode(error)
+  if (MESSAGES[code]) return MESSAGES[code]
+  if (/^[A-Z][A-Z0-9_]+$/.test(code) || !code) return GENERIC_ERROR
+  return code
+}

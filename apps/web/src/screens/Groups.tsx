@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { groupInput, type Group } from '@denotika/contracts'
-import { api, idemKey, type Page } from '../lib/api.ts'
+import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Empty, ErrorState, Field, Input, Loading, Screen, SectionTitle } from '../ui.tsx'
+import { Button, Card, Empty, ErrorState, Field, IconButton, Input, ListSkeleton, Screen, SectionTitle, Sheet } from '../ui.tsx'
 import { haptic, useBackButton } from '../lib/telegram.ts'
 
 export function Groups() {
@@ -16,9 +17,9 @@ export function Groups() {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
 
-  const list = useQuery({ queryKey: ['groups', coachId], queryFn: () => api<Page<Group>>('GET', '/groups') })
+  const list = useQuery({ queryKey: ['groups', coachId], queryFn: () => fetchAll<Group>('/groups') })
 
   const create = useMutation({
     mutationFn: () => {
@@ -27,43 +28,37 @@ export function Groups() {
       return api('POST', '/groups', parsed.data, idemKey())
     },
     onSuccess: () => {
-      haptic('success'); setName(''); setDescription(''); setAdding(false); setError('')
+      haptic('success'); setName(''); setDescription(''); setAdding(false); setError(null)
       void queryClient.invalidateQueries({ queryKey: ['groups', coachId] })
     },
-    onError: e => { setError((e as Error).message); haptic('error') },
+    onError: e => { setError(e); haptic('error') },
   })
 
   return (
-    <Screen title="Guruhlar" subtitle="Mashg‘ulot guruhlari">
-      <Button full onClick={() => setAdding(true)}>+ Yangi guruh</Button>
-      {adding && (
-        <Card>
-          <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(''); create.mutate() }}>
+    <Screen title="Guruhlar" subtitle="Mashg‘ulot guruhlari" action={<IconButton label="Guruh qo‘shish" onClick={() => setAdding(true)}><Plus size={22} strokeWidth={2.8} /></IconButton>}>
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Yangi guruh">
+          <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); create.mutate() }}>
             <Field label="Guruh nomi">
               <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ertalabki guruh" />
             </Field>
             <Field label="Izoh (ixtiyoriy)">
               <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="Dushanba / Chorshanba 07:00" />
             </Field>
-            {error && <ErrorState message={error} />}
-            <div className="flex gap-2">
-              <Button type="submit" full loading={create.isPending} disabled={name.trim().length < 2}>Saqlash</Button>
-              <Button type="button" variant="ghost" onClick={() => setAdding(false)}>Bekor</Button>
-            </div>
+            {error ? <ErrorState error={error} /> : null}
+            <Button type="submit" full loading={create.isPending} disabled={name.trim().length < 2}>Saqlash</Button>
           </form>
-        </Card>
-      )}
-      {list.isPending ? <Loading /> : null}
-      {list.isError ? <ErrorState message={(list.error as Error).message} onRetry={() => void list.refetch()} /> : null}
-      {list.data?.data.length === 0 && !adding ? (
-        <Empty title="Guruhlar yo‘q" hint="O‘quvchilarni guruhlab, yig‘imlarni guruh bo‘yicha yuboring." />
+      </Sheet>
+      {list.isPending ? <ListSkeleton rows={3} avatar={false} /> : null}
+      {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
+      {!list.data ? null : list.data.data.length === 0 ? (
+        <Empty title="Guruhlar yo‘q" hint="O‘quvchilarni guruhlab, yig‘imlarni guruh bo‘yicha yuboring." action={<Button onClick={() => setAdding(true)}>Guruh yaratish</Button>} />
       ) : (
         <section>
           <SectionTitle>Guruhlar ro‘yxati</SectionTitle>
           <div className="space-y-2">
             {list.data?.data.map(group => (
-              <Link key={group.id} to={`/app/groups/${group.id}`}>
-                <Card className="flex items-center justify-between gap-3 transition-colors hover:bg-surface">
+              <Link key={group.id} to={`/app/groups/${group.id}`} className="press block">
+                <Card className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{group.name}</p>
                     {group.description && <p className="truncate text-xs text-hint">{group.description}</p>}

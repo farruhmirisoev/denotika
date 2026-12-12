@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import type { Charge, Payment, Student } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
 import { useRealtimeSync } from '../lib/realtime.ts'
-import { formatSom } from '@denotika/contracts'
-import { Avatar, Card, Chip, Empty, ErrorState, Eyebrow, Loading, Money, Screen, SectionTitle } from '../ui.tsx'
-import { formatDateDisplay } from '../lib/format.ts'
+import { formatSom } from '@denotika/contracts/money'
+import { Avatar, Card, Chip, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, Money, Screen, SectionTitle } from '../ui.tsx'
+import { formatDateDisplay, formatInstant } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 
 // Read-only view for a linked parent or student. RLS scopes every query to the
@@ -27,8 +27,8 @@ export function ParentView() {
     queryFn: () => api<{ data: Payment[] }>('GET', `/me/students/${active}/payments`),
   })
 
-  if (children.isPending) return <Loading />
-  if (children.isError) return <Screen title="Xatolik"><ErrorState message={(children.error as Error).message} onRetry={() => void children.refetch()} /></Screen>
+  if (children.isPending) return <DetailSkeleton />
+  if (children.isError) return <Screen title="Farzandim"><ErrorState error={children.error} onRetry={() => void children.refetch()} /></Screen>
   const kids = children.data?.data ?? []
   if (kids.length === 0) return <Screen title="Farzandim"><Empty title="Bog‘langan o‘quvchi yo‘q" hint="Murabbiy taklifini kuting yoki qabul qiling." /></Screen>
 
@@ -56,10 +56,7 @@ export function ParentView() {
           </div>
         </div>
         <Eyebrow>Jami qarz</Eyebrow>
-        <p className="flex items-baseline gap-2">
-          <span className={`num text-[2.4rem] leading-none ${BigInt(child.balance_minor) > 0n ? 'text-danger' : 'text-accent'}`}>{formatSom(child.balance_minor)}</span>
-          <span className="text-sm font-semibold text-hint">so‘m</span>
-        </p>
+        <HeroAmount minor={child.balance_minor} tone={BigInt(child.balance_minor) > 0n ? 'danger' : 'accent'} />
         <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
           <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(child.overdue_minor)}</p></div>
           <div className="rounded-xl bg-surface px-3 py-2.5">Keyingi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{child.next_due ? formatDateDisplay(child.next_due) : '—'}</p></div>
@@ -68,8 +65,7 @@ export function ParentView() {
 
       <section>
         <SectionTitle>To‘lanmagan hisoblar</SectionTitle>
-        {charges.isPending ? <Loading /> : null}
-        {openCharges.length === 0 ? <Empty title="Qarz yo‘q" hint="Barcha to‘lovlar amalga oshirilgan." /> : (
+        {charges.isPending ? <ListSkeleton rows={2} avatar={false} /> : charges.isError ? <ErrorState error={charges.error} onRetry={() => void charges.refetch()} /> : openCharges.length === 0 ? <Empty title="Qarz yo‘q" hint="Barcha to‘lovlar amalga oshirilgan." /> : (
           <div className="space-y-2">
             {openCharges.map(charge => (
               <Card key={charge.id} className="flex items-center justify-between gap-2">
@@ -86,16 +82,15 @@ export function ParentView() {
 
       <section>
         <SectionTitle>To‘lov tarixi</SectionTitle>
-        {payments.isPending ? <Loading /> : null}
-        {(payments.data?.data ?? []).length === 0 ? <Empty title="To‘lovlar yo‘q" /> : (
+        {payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : (payments.data?.data ?? []).length === 0 ? <Empty title="To‘lovlar yo‘q" /> : (
           <div className="space-y-2">
             {payments.data?.data.map(payment => (
               <Card key={payment.id} className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <Money value={payment.amount_minor} className="font-semibold" />
-                  <p className="text-xs text-hint">{new Date(payment.received_at).toLocaleDateString('uz')}</p>
+                  <p className="text-xs text-hint">{formatInstant(payment.received_at)}</p>
                 </div>
-                {payment.reversed_at ? <Chip tone="danger">Bekor</Chip> : <Chip tone="success">Qabul</Chip>}
+                {payment.reversed_at ? <Chip tone="danger">Bekor qilingan</Chip> : <Chip tone="success">Qabul qilindi</Chip>}
               </Card>
             ))}
           </div>
