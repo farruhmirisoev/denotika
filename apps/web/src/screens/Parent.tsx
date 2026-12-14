@@ -7,6 +7,7 @@ import { formatSom } from '@denotika/contracts/money'
 import { Avatar, Card, Chip, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, Money, Screen, SectionTitle } from '../ui.tsx'
 import { formatDateDisplay, formatInstant } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
+import { ParentAttendance } from '../features/ParentAttendance.tsx'
 
 // Read-only view for a linked parent or student. RLS scopes every query to the
 // caller's verified child relationships, so no coach context is sent.
@@ -62,6 +63,8 @@ export function ParentView() {
           <div className="rounded-xl bg-surface px-3 py-2.5">Keyingi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{child.next_due ? formatDateDisplay(child.next_due) : '—'}</p></div>
         </div>
       </Card>
+
+      <ParentAttendance key={child.id} studentId={child.id} />
 
       <section>
         <SectionTitle>To‘lanmagan hisoblar</SectionTitle>

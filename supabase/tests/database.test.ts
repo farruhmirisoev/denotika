@@ -210,6 +210,15 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     const detail = (await scalar('select public.lesson_detail($1,$2) as r', [ids.coach, lesson]))!.r as { roster: { student_id: string; status: string }[] }
     expect(detail.roster).toEqual([expect.objectContaining({ student_id: ids.student, status: 'absent' })])
     expect((await db.query('select status from public.attendance_history where student_id=$1', [ids.student])).rows).toEqual([{ status: 'absent' }])
+    // A linked parent sees the child's marks with lesson and group names, and
+    // nothing of the coach's calendar beyond lessons where the child was marked.
+    await asActor(ids.parent, ids.parentSession)
+    expect((await db.query('select status,group_name from public.attendance_history where student_id=$1', [ids.student])).rows).toEqual([{ status: 'absent', group_name: 'Morning' }])
+    expect((await db.query('select id from public.lessons')).rows).toEqual([{ id: lesson }])
+    expect((await db.query('select name from public.groups')).rows).toEqual([{ name: 'Morning' }])
+    expect((await db.query('select * from public.group_schedules')).rows).toHaveLength(0)
+    await expect(db.query('select public.lesson_calendar($1,$2::date,$2::date)', [ids.coach, today])).rejects.toThrow('FORBIDDEN')
+    await asActor()
     await expect(db.query('select public.mark_attendance($1,$2,$3::jsonb)', [ids.coach, lesson, JSON.stringify([{ student_id: ids.otherStudent, status: 'present' }])])).rejects.toThrow('FORBIDDEN')
     await expect(db.query('select public.lesson_detail($1,$2)', [ids.otherCoach, lesson])).rejects.toThrow('FORBIDDEN')
     await db.query('select public.set_absence_notify($1,false)', [ids.coach])

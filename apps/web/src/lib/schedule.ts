@@ -84,3 +84,6 @@ export async function lessonId(lesson: CalendarLesson): Promise<string> {
 export function invalidateSchedule(queryClient: QueryClient, coachId: string): void {
   for (const key of ['schedule', 'lesson', 'attendance', 'groups']) void queryClient.invalidateQueries({ queryKey: [key, coachId] })
 }
+
+export const MARK_TONE = { present: 'success', late: 'warning', absent: 'danger' } as const
+export const rateTone = (rate: number | null) => rate === null ? '' : rate >= 80 ? 'text-accent' : rate >= 50 ? 'text-warning' : 'text-danger'

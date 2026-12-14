@@ -14,13 +14,11 @@ import { useAuth } from '../session.tsx'
 import { ReverseSheet } from '../features/ReverseSheet.tsx'
 import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
 import { currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
-import { ATTENDANCE, longDay } from '../lib/schedule.ts'
+import { ATTENDANCE, longDay, MARK_TONE, rateTone } from '../lib/schedule.ts'
 import { haptic, openTelegramLink } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 
 type Tab = 'payments' | 'charges' | 'attendance' | 'reminders'
-const MARK_TONE = { present: 'success', late: 'warning', absent: 'danger' } as const
-const rateTone = (rate: number | null) => rate === null ? '' : rate >= 80 ? 'text-accent' : rate >= 50 ? 'text-warning' : 'text-danger'
 
 /** Round icon action (call / message) next to a contact row. */
 function ContactAction({ label, href, onClick, children }: { label: string; href?: string; onClick?: () => void; children: ReactNode }) {

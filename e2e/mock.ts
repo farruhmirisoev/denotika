@@ -14,7 +14,7 @@ export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart
 export const som = (n: number) => String(n * 100)
 
 const COACH_ID = uuid(1)
-const GROUP_U12 = uuid(11)
+export const GROUP_U12 = uuid(11)
 const GROUP_U14 = uuid(12)
 const PLAN_ID = uuid(21)
 const COLLECTION_ID = uuid(401)
@@ -391,6 +391,7 @@ export class MockApi {
     if (method === 'GET' && (m = path.match(/^\/groups\/([^/]+)$/))) return ok({ data: { id: m[1], name: m[1] === GROUP_U12 ? 'U-12' : 'U-14', description: '' } })
     if (method === 'GET' && (m = path.match(/^\/groups\/([^/]+)\/members$/))) return ok({ data: this.students.filter(s => s.group_id === m![1]).map(s => s.id) })
     if (method === 'GET' && (m = path.match(/^\/me\/students\/([^/]+)\/charges$/))) return ok({ data: this.charges.filter(c => c.student_id === m![1]) })
+    if (method === 'GET' && (m = path.match(/^\/me\/students\/([^/]+)\/attendance$/))) return ok({ data: this.attendanceFor(m[1], query.get('month') ?? localISO().slice(0, 7)) })
     if (method === 'GET' && (m = path.match(/^\/me\/students\/([^/]+)\/payments$/))) return ok({ data: this.payments.filter(p => p.student_id === m![1]).map(p => this.paymentDto(p)) })
 
     this.unmocked.push(key)

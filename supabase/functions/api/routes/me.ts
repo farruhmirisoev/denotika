@@ -1,6 +1,7 @@
 import { mintToken, dbError } from '../../_shared/database.ts'
 import { pageParams } from '../../_shared/http.ts'
 import { authed, json, type Ctx } from '../../_shared/context.ts'
+import { attendanceSummary } from './schedule.ts'
 
 // Parent/student routes are read-only; RLS scopes every query to the caller's
 // verified child relationships, so no coach context is trusted from the client.
@@ -35,6 +36,7 @@ export async function myPayments(ctx: Ctx, id: string): Promise<Response> {
   if (error) dbError(error)
   return json({ data: data ?? [] }, ctx)
 }
+export const myAttendance = (ctx: Ctx, id: string) => attendanceSummary(ctx, id, null)
 export async function realtimeToken(ctx: Ctx): Promise<Response> {
   const { session } = await authed(ctx)
   const token = await mintToken(session, 'realtime')

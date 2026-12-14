@@ -82,6 +82,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'GET', pattern: ['me', 'students', ':id'], handler: (ctx, p) => me.myStudent(ctx, p.id) },
   { method: 'GET', pattern: ['me', 'students', ':id', 'charges'], handler: (ctx, p) => me.myCharges(ctx, p.id) },
   { method: 'GET', pattern: ['me', 'students', ':id', 'payments'], handler: (ctx, p) => me.myPayments(ctx, p.id) },
+  { method: 'GET', pattern: ['me', 'students', ':id', 'attendance'], handler: (ctx, p) => me.myAttendance(ctx, p.id) },
   { method: 'POST', pattern: ['realtime', 'token'], handler: ctx => me.realtimeToken(ctx) },
 ]
 

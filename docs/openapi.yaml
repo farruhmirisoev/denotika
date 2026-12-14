@@ -190,6 +190,8 @@ paths:
     get:
       summary: 'One month of marked lessons (month=YYYY-MM) with present/late/absent counts and rate in percent'
       parameters: [{ name: month, in: query, schema: { type: string, example: '2026-12' } }]
+  /me/students/{id}/attendance:
+    get: { summary: 'Parent/student view of one month of their child''s attendance (month=YYYY-MM); same shape as GET /students/{id}/attendance' }
   /profile/absence-notify:
     put: { summary: 'Switch the parent "did not come" message on or off { enabled }' }
   /payments/{id}/reversal:

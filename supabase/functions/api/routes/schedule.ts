@@ -75,16 +75,19 @@ export async function putGroupSchedule(ctx: Ctx, id: string): Promise<Response> 
 }
 
 /** One month of a student's marked lessons, newest first, with counts. */
-export async function studentAttendance(ctx: Ctx, id: string): Promise<Response> {
+// One month of a student's marks. Coaches pass their coach id; parents and
+// students pass none and RLS limits rows to their linked children.
+export async function attendanceSummary(ctx: Ctx, id: string, coach: string | null): Promise<Response> {
   const raw = ctx.url.searchParams.get('month') ?? new Date().toISOString().slice(0, 7)
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) throw new ApiError('INVALID_MONTH')
   const [year, month] = raw.split('-').map(Number)
   const from = `${raw}-01`
   const to = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, '0')}-01`
   const { db } = await authed(ctx)
-  const { data, error } = await db.from('attendance_history').select('lesson_id,lesson_date,starts_at,ends_at,group_id,group_name,status')
-    .eq('coach_id', coachId(ctx)).eq('student_id', id).gte('lesson_date', from).lt('lesson_date', to)
-    .order('lesson_date', { ascending: false }).order('starts_at', { ascending: false }).limit(200)
+  let q = db.from('attendance_history').select('lesson_id,lesson_date,starts_at,ends_at,group_id,group_name,status')
+    .eq('student_id', id).gte('lesson_date', from).lt('lesson_date', to)
+  if (coach) q = q.eq('coach_id', coach)
+  const { data, error } = await q.order('lesson_date', { ascending: false }).order('starts_at', { ascending: false }).limit(200)
   if (error) dbError(error)
   const items = (data ?? []) as { status: string }[]
   const count = (status: string) => items.filter(item => item.status === status).length
@@ -92,6 +95,7 @@ export async function studentAttendance(ctx: Ctx, id: string): Promise<Response>
   const marked = items.length
   return json({ data: { present, late, absent, marked, rate: marked ? Math.round(((present + late) / marked) * 100) : null, items } }, ctx)
 }
+export const studentAttendance = (ctx: Ctx, id: string) => attendanceSummary(ctx, id, coachId(ctx))
 
 export async function setAbsenceNotify(ctx: Ctx): Promise<Response> {
   const data = absenceNotifyInput.parse(await readJson(ctx.request))
