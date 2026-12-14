@@ -45,7 +45,7 @@ export function verifyOwnContact(message: unknown): { telegramId: number; phone:
   return /^\+[1-9]\d{7,14}$/.test(phone) ? { telegramId: data.from.id, phone } : null
 }
 export function renderTemplate(template: string, variables: Record<string, string>): string {
-  const allowed = new Set(['student_name', 'amount_due', 'due_date', 'coach_name', 'event_name'])
+  const allowed = new Set(['student_name', 'amount_due', 'due_date', 'coach_name', 'event_name', 'group_name', 'lesson_date', 'lesson_time'])
   const text = template.replace(/\{([^{}]+)\}/g, (_, key: string) => {
     if (!allowed.has(key) || variables[key] === undefined) throw new Error('INVALID_TEMPLATE')
     return variables[key]

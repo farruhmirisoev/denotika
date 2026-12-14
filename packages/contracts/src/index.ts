@@ -45,22 +45,49 @@ export const paymentInput = z.strictObject({
 }).refine(value => new Set(value.allocations.map(item => item.charge_id)).size === value.allocations.length, 'Duplicate charge')
 export const profileInput = z.strictObject({ full_name: name, city: name, sport: name, monthly_price_minor: money, timezone: timezone.default('Asia/Tashkent') })
 export const reminderRuleInput = z.strictObject({ days_offset: z.number().int().min(-30).max(30), local_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), template: templateText, enabled: z.boolean().default(true) })
+/** "HH:MM", 24-hour. */
+export const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const timeRange = <T extends { starts_at?: string; ends_at?: string }>(value: T) => !value.starts_at || !value.ends_at || value.ends_at > value.starts_at
+export const scheduleSlot = z.strictObject({ weekday: z.number().int().min(1).max(7), starts_at: clock, ends_at: clock }).refine(timeRange, 'End must be after start')
+export const scheduleInput = z.strictObject({ slots: z.array(scheduleSlot).max(28) })
+export const lessonInput = z.strictObject({ group_id: uuid, lesson_date: calendarDate, starts_at: clock, ends_at: clock }).refine(timeRange, 'End must be after start')
+export const lessonPatchInput = z.strictObject({
+  lesson_date: calendarDate, starts_at: clock, ends_at: clock, cancelled: z.boolean(), cancel_reason: z.string().trim().max(200),
+}).partial().refine(timeRange, 'End must be after start')
+export const openLessonInput = z.strictObject({ schedule_id: uuid, date: calendarDate })
+export const attendanceStatus = z.enum(['present', 'late', 'absent'])
+export const attendanceInput = z.strictObject({ marks: z.array(z.strictObject({ student_id: uuid, status: attendanceStatus })).min(1).max(300) })
+export const absenceNotifyInput = z.strictObject({ enabled: z.boolean() })
 export * from './money.ts'
 export type StudentPatch = z.infer<typeof studentPatchInput>
 export type StudentInput = z.infer<typeof studentInput>
 export type ProfileInput = z.infer<typeof profileInput>
 export type PaymentInput = z.infer<typeof paymentInput>
 export type CollectionInput = z.infer<typeof collectionInput>
-export type Coach = { id: string; full_name: string; city: string; sport: string; timezone: string; monthly_price_minor: string }
+export type Coach = { id: string; full_name: string; city: string; sport: string; timezone: string; monthly_price_minor: string; absence_notify?: boolean }
 export type Student = { id: string; coach_id: string; full_name: string; phone: string | null; parent_phone: string; parent_name: string; relationship: string; notes: string; archived_at: string | null; balance_minor: string; overdue_minor: string; next_due: string | null; group_name?: string; plan_name?: string; connection_status?: string; student_status?: string; telegram?: string | null; avatar_path?: string | null; avatar_url?: string | null; last_paid_at?: string | null; created_at?: string }
 export type Charge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; full_name?: string }
 export type Payment = { id: string; student_id: string; full_name: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; titles?: string | null; group_ids?: string[] }
 export type PaymentTotals = { total_minor: string; count: number; cash_minor: string; card_minor: string; reversed_count: number }
 export type Collection = { id: string; title: string; kind: string; due_date: string; amount_minor: string; total_minor: string; collected_minor: string; student_count: number; paid_count: number }
-export type Reminder = { id: string; student_id: string; student_name: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }
+export type Reminder = { id: string; student_id: string; student_name: string; purpose?: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }
 export type Summary = { collected_minor: string; expected_minor: string; debt_minor: string; total_arrears_minor: string; debtor_count: number; student_count: number; paid_count: number; active_collections: number }
 export type Plan = { id: string; name: string; amount_minor: string; archived_at?: string | null }
-export type Group = { id: string; name: string; description: string; student_count?: number }
+export type Group = { id: string; name: string; description: string; student_count?: number; schedule?: ScheduleSlot[] }
+export type ScheduleSlot = { weekday: number; starts_at: string; ends_at: string }
+export type AttendanceStatus = z.infer<typeof attendanceStatus>
+export type LessonInput = z.infer<typeof lessonInput>
+export type LessonPatch = z.infer<typeof lessonPatchInput>
+/** One lesson in the calendar. id is null until the occurrence is opened. */
+export type CalendarLesson = {
+  id: string | null; schedule_id: string | null; group_id: string; group_name: string; date: string; original_date: string | null
+  starts_at: string; ends_at: string; cancelled: boolean; cancel_reason: string | null; extra: boolean; moved: boolean
+  student_count: number; marked_count: number; present_count: number; absent_count: number
+}
+export type RosterEntry = { student_id: string; full_name: string; avatar_url?: string | null; status: AttendanceStatus | null; marked_at: string | null; archived: boolean }
+export type LessonDetail = Omit<CalendarLesson, 'student_count' | 'marked_count' | 'present_count' | 'absent_count' | 'moved'> & { id: string; is_future: boolean; roster: RosterEntry[] }
+export type AttendanceItem = { lesson_id: string; lesson_date: string; starts_at: string; ends_at: string; group_id: string; group_name: string; status: AttendanceStatus }
+export type AttendanceSummary = { present: number; late: number; absent: number; marked: number; rate: number | null; items: AttendanceItem[] }
 export type Rule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
 export type Session = { token: string; status: 'active' | 'contact_required' | 'otp_required'; user_id: string; session_id: string; first_name: string; contexts: Coach[]; phone: string | null }
 export type ApiResponse<T> = { data: T; next_cursor?: string | null; request_id?: string }

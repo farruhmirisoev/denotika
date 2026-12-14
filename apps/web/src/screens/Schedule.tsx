@@ -1,0 +1,167 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { LessonRow } from '../features/LessonRow.tsx'
+import { useOpenLesson } from '../lib/useOpenLesson.ts'
+import { lessonInput, type CalendarLesson, type Coach, type Group } from '@denotika/contracts'
+import { api, fetchAll, idemKey } from '../lib/api.ts'
+import { useAuth } from '../session.tsx'
+import { Button, Card, Chip, DatePicker, Empty, ErrorState, Field, IconButton, ListSkeleton, Screen, SectionTitle, Select, Sheet, Switch, TimePicker } from '../ui.tsx'
+import { haptic } from '../lib/telegram.ts'
+import { todayISO } from '../lib/format.ts'
+import { addDays, dayNumber, invalidateSchedule, isoWeekday, longDay, WEEKDAY_SHORT, weekDays, weekLabel, weekStart } from '../lib/schedule.ts'
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+function ExtraLesson({ groups, day, onDone }: { groups: Group[]; day: string; onDone: () => void }) {
+  const { coachId } = useAuth()
+  const queryClient = useQueryClient()
+  const [groupId, setGroupId] = useState(groups[0]?.id ?? '')
+  const [date, setDate] = useState(day)
+  const [start, setStart] = useState('18:00')
+  const [end, setEnd] = useState('19:30')
+  const [key] = useState(idemKey)
+  const create = useMutation({
+    mutationFn: () => {
+      const parsed = lessonInput.safeParse({ group_id: groupId, lesson_date: date, starts_at: start, ends_at: end })
+      if (!parsed.success) throw new Error('Guruh, sana va vaqtni tekshiring: tugash vaqti boshlanishidan keyin bo‘lsin.')
+      return api('POST', '/lessons', parsed.data, key)
+    },
+    onSuccess: () => { haptic('success'); invalidateSchedule(queryClient, coachId); onDone() },
+    onError: () => haptic('error'),
+  })
+  if (groups.length === 0) return <Empty title="Guruhlar yo‘q" hint="Avval guruh yarating." action={<Link to="/app/groups" className="btn btn-primary">Guruhlar</Link>} />
+  return (
+    <form className="space-y-3" onSubmit={event => { event.preventDefault(); create.mutate() }}>
+      <Field label="Guruh"><Select title="Guruh" value={groupId} onChange={setGroupId} options={groups.map(group => ({ value: group.id, label: group.name }))} /></Field>
+      <Field label="Sana"><DatePicker value={date} onChange={setDate} /></Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Boshlanishi"><TimePicker value={start} onChange={setStart} title="Boshlanish vaqti" /></Field>
+        <Field label="Tugashi"><TimePicker value={end} onChange={setEnd} title="Tugash vaqti" /></Field>
+      </div>
+      {create.isError ? <ErrorState error={create.error} /> : null}
+      <Button type="submit" full loading={create.isPending}>Darsni qo‘shish</Button>
+    </form>
+  )
+}
+
+/** Opt-in: parents of a student marked absent get a Telegram message. */
+function AbsenceSetting() {
+  const { coachId } = useAuth()
+  const queryClient = useQueryClient()
+  const profile = useQuery({ queryKey: ['profile', coachId], queryFn: () => api<{ data: Coach }>('GET', '/profile') })
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => api('PUT', '/profile/absence-notify', { enabled }),
+    onMutate: enabled => queryClient.setQueryData<{ data: Coach }>(['profile', coachId], old => old ? { data: { ...old.data, absence_notify: enabled } } : old),
+    onSuccess: () => haptic('success'),
+    onError: () => { haptic('error'); void profile.refetch() },
+  })
+  const enabled = profile.data?.data.absence_notify ?? false
+  return (
+    <Card className="space-y-2">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Kelmaganlar haqida xabar</p>
+          <p className="mt-0.5 text-xs text-hint">O‘quvchi “Kelmadi” deb belgilansa, botga ulangan ota-onasiga Telegram’da xabar boradi.</p>
+        </div>
+        <Switch label="Kelmaganlar haqida xabar" checked={enabled} disabled={profile.isPending || toggle.isPending} onChange={next => toggle.mutate(next)} />
+      </div>
+      {toggle.isError ? <ErrorState error={toggle.error} /> : null}
+    </Card>
+  )
+}
+
+export function Schedule() {
+  const { coachId } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const today = todayISO()
+  const raw = params.get('d') ?? ''
+  const day = DATE.test(raw) ? raw : today
+  const start = weekStart(day)
+  const days = weekDays(start)
+  const [adding, setAdding] = useState(false)
+  const { open, busy, error: openError } = useOpenLesson()
+
+  const week = useQuery({
+    queryKey: ['schedule', coachId, start],
+    queryFn: () => api<{ data: CalendarLesson[] }>('GET', `/schedule?from=${start}&to=${addDays(start, 6)}`),
+    placeholderData: previous => previous,
+  })
+  const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => fetchAll<Group>('/groups') })
+
+  const select = (next: string) => { haptic('selection'); setParams(next === today ? {} : { d: next }, { replace: true }) }
+  const lessons = (week.data?.data ?? []).filter(lesson => lesson.date >= start && lesson.date <= addDays(start, 6))
+  const byDay = (iso: string) => lessons.filter(lesson => lesson.date === iso)
+  const dayLessons = byDay(day)
+  const hasSchedule = (groups.data?.data ?? []).some(group => (group.schedule?.length ?? 0) > 0)
+  const title = day === today ? 'Bugun' : day === addDays(today, 1) ? 'Ertaga' : day === addDays(today, -1) ? 'Kecha' : WEEKDAY_SHORT[isoWeekday(day)]
+
+  return (
+    <Screen title="Jadval" subtitle={weekLabel(start)} action={<IconButton label="Qo‘shimcha dars" onClick={() => setAdding(true)}><Plus size={22} strokeWidth={2.8} /></IconButton>}>
+      <Card className="space-y-3 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong" aria-label="Oldingi hafta" onClick={() => select(addDays(day, -7))}>
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="press text-sm font-semibold" onClick={() => select(today)} disabled={start === weekStart(today)}>
+            {start === weekStart(today) ? 'Shu hafta' : 'Bugunga qaytish'}
+          </button>
+          <button type="button" className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong" aria-label="Keyingi hafta" onClick={() => select(addDays(day, 7))}>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="grid grid-cols-7 gap-1" role="tablist" aria-label="Hafta kunlari">
+          {days.map(iso => {
+            const on = iso === day
+            const items = byDay(iso).filter(lesson => !lesson.cancelled)
+            const done = items.length > 0 && items.every(lesson => lesson.marked_count > 0)
+            return (
+              <button
+                key={iso}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-label={`${longDay(iso)}, ${items.length} dars`}
+                onClick={() => select(iso)}
+                className={`press flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl text-center transition-colors ${on ? 'bg-text text-bg' : iso === today ? 'border border-accent/60' : ''}`}
+              >
+                <span className={`text-[0.68rem] font-semibold uppercase ${on ? 'text-bg/70' : 'text-hint'}`}>{WEEKDAY_SHORT[isoWeekday(iso)]}</span>
+                <span className="num text-base leading-none">{dayNumber(iso)}</span>
+                <span className="flex h-1.5 gap-0.5" aria-hidden="true">
+                  {items.slice(0, 3).map(lesson => <span key={lesson.id ?? `${lesson.schedule_id}${lesson.date}`} className={`h-1.5 w-1.5 rounded-full ${done ? 'bg-accent' : on ? 'bg-bg/50' : 'bg-hint/70'}`} />)}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </Card>
+
+      <section>
+        <SectionTitle action={day !== today && dayLessons.length > 0 ? <Chip>{dayLessons.length} dars</Chip> : undefined}>
+          {title} · {longDay(day).split(', ')[1]}
+        </SectionTitle>
+        {week.isPending ? <ListSkeleton rows={2} avatar={false} /> : week.isError ? (
+          <ErrorState error={week.error} onRetry={() => void week.refetch()} />
+        ) : dayLessons.length === 0 ? (
+          !hasSchedule && lessons.length === 0 ? (
+            <Empty title="Jadval hali yo‘q" hint="Guruhga haftalik dars kunlari va vaqtini qo‘shing — darslar shu yerda paydo bo‘ladi." action={<Link to="/app/groups" className="btn btn-primary">Guruhlarga o‘tish</Link>} />
+          ) : (
+            <Empty title="Bu kuni dars yo‘q" hint="Qo‘shimcha dars kerak bo‘lsa, yuqoridagi “+” tugmasini bosing." />
+          )
+        ) : (
+          <div className="space-y-2">
+            {dayLessons.map(lesson => <LessonRow key={lesson.id ?? `${lesson.schedule_id}:${lesson.date}`} lesson={lesson} busy={busy(lesson)} onOpen={() => void open(lesson)} />)}
+          </div>
+        )}
+        {openError ? <div className="mt-2"><ErrorState error={openError} /></div> : null}
+      </section>
+
+      <AbsenceSetting />
+
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Qo‘shimcha dars">
+        {adding && <ExtraLesson groups={groups.data?.data ?? []} day={day < today ? today : day} onDone={() => setAdding(false)} />}
+      </Sheet>
+    </Screen>
+  )
+}

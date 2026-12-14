@@ -8,6 +8,7 @@ import { useAuth } from '../session.tsx'
 import { Button, Card, Empty, ErrorState, Field, IconButton, Input, ListSkeleton, Screen, SectionTitle, Sheet } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
+import { scheduleSummary } from '../lib/schedule.ts'
 
 export function Groups() {
   const { coachId } = useAuth()
@@ -42,7 +43,7 @@ export function Groups() {
               <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ertalabki guruh" />
             </Field>
             <Field label="Izoh (ixtiyoriy)">
-              <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="Dushanba / Chorshanba 07:00" />
+              <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="Masalan: boshlang‘ichlar" />
             </Field>
             {error ? <ErrorState error={error} /> : null}
             <Button type="submit" full loading={create.isPending} disabled={name.trim().length < 2}>Saqlash</Button>
@@ -61,7 +62,9 @@ export function Groups() {
                 <Card className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{group.name}</p>
-                    {group.description && <p className="truncate text-xs text-hint">{group.description}</p>}
+                    {group.schedule?.length
+                      ? <p className="truncate text-xs text-accent">{scheduleSummary(group.schedule).join(' · ')}</p>
+                      : <p className="truncate text-xs text-hint">{group.description || 'Jadval belgilanmagan'}</p>}
                   </div>
                   <span className="chip shrink-0 bg-surface text-hint">{group.student_count ?? 0} o‘quvchi</span>
                 </Card>

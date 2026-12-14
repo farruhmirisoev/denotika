@@ -27,6 +27,7 @@ export async function runBatch(port: WorkerPort): Promise<number> {
         // Human formatting: "1 250 000" and "5-yanvar" rather than raw minor units / ISO dates.
         if (variables.amount_due) variables.amount_due = reminderAmount(variables.amount_due)
         if (variables.due_date) variables.due_date = reminderDate(variables.due_date)
+        if (variables.lesson_date) variables.lesson_date = reminderDate(variables.lesson_date)
         text = renderTemplate(prepared.template, variables)
       } catch {
         await port.finish(job, { status: 'failed' }, signal)

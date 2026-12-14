@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import type { Charge, Payment, Reminder, Student } from '@denotika/contracts'
+import type { AttendanceSummary, Charge, Payment, Reminder, Student } from '@denotika/contracts'
 import { parseSom, phone as phoneSchema, studentPatchInput, validateAllocations } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
-import { Camera, Check, Link2, MessageCircle, Pencil, Phone, Send, Wallet } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, Send, Wallet } from 'lucide-react'
 import { api, apiPage, apiUpload, fetchAll, idemKey } from '../lib/api.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { prepareAvatar } from '../lib/image.ts'
@@ -12,12 +12,15 @@ import { invalidateMoney } from '../lib/queries.ts'
 import { REASON, STATUS, TONE_CLASS } from '../lib/reminderStatus.ts'
 import { useAuth } from '../session.tsx'
 import { ReverseSheet } from '../features/ReverseSheet.tsx'
-import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, HeroAmount, Input, ListSkeleton, LoadMore, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
-import { formatDateDisplay, formatInstant, formatPhone, normalizePhone, RELATIONSHIPS, somInputValue, todayISO } from '../lib/format.ts'
+import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
+import { currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
+import { ATTENDANCE, longDay } from '../lib/schedule.ts'
 import { haptic, openTelegramLink } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 
-type Tab = 'payments' | 'charges' | 'reminders'
+type Tab = 'payments' | 'charges' | 'attendance' | 'reminders'
+const MARK_TONE = { present: 'success', late: 'warning', absent: 'danger' } as const
+const rateTone = (rate: number | null) => rate === null ? '' : rate >= 80 ? 'text-accent' : rate >= 50 ? 'text-warning' : 'text-danger'
 
 /** Round icon action (call / message) next to a contact row. */
 function ContactAction({ label, href, onClick, children }: { label: string; href?: string; onClick?: () => void; children: ReactNode }) {
@@ -116,6 +119,7 @@ export function StudentDetail() {
   const [tab, setTab] = useState<Tab>('payments')
   const [receipt, setReceipt] = useState<{ amount: string; method: 'cash' | 'card_transfer' } | null>(null)
   const [reversing, setReversing] = useState<Payment | null>(null)
+  const [month, setMonth] = useState(currentMonth)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const student = useQuery({ queryKey: ['student', coachId, id], queryFn: () => api<{ data: Student }>('GET', `/students/${id}`) })
@@ -132,6 +136,14 @@ export function StudentDetail() {
     initialPageParam: null as string | null,
     getNextPageParam: last => last.next_cursor ?? null,
     enabled: tab === 'reminders',
+  })
+
+  // This month's attendance sits next to the balance; the Davomat tab can page back.
+  const thisMonth = useQuery({ queryKey: ['attendance', coachId, id, currentMonth()], queryFn: () => api<{ data: AttendanceSummary }>('GET', `/students/${id}/attendance?month=${currentMonth()}`) })
+  const attendance = useQuery({
+    queryKey: ['attendance', coachId, id, month],
+    queryFn: () => api<{ data: AttendanceSummary }>('GET', `/students/${id}/attendance?month=${month}`),
+    enabled: tab === 'attendance',
   })
 
   const allCharges = useMemo(() => [...(charges.data?.data ?? [])].sort((a, b) => b.due_date.localeCompare(a.due_date)), [charges.data])
@@ -242,6 +254,12 @@ export function StudentDetail() {
               <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(data.overdue_minor ?? '0')}</p></div>
               <div className="rounded-xl bg-surface px-3 py-2.5">Oxirgi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{data.last_paid_at ? formatInstant(data.last_paid_at) : '—'}</p></div>
             </div>
+            {thisMonth.data && thisMonth.data.data.marked > 0 && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5 text-xs text-hint">
+                <span>Bu oy davomat</span>
+                <span className="text-sm font-semibold text-text">{thisMonth.data.data.present + thisMonth.data.data.late} / {thisMonth.data.data.marked} dars · {thisMonth.data.data.rate}%</span>
+              </div>
+            )}
             <Button full disabled={openCharges.length === 0} onClick={() => { setReceipt(null); setError(''); setPayOpen(true) }}>
               <Wallet size={18} aria-hidden="true" />{openCharges.length === 0 ? 'Ochiq hisob yo‘q' : 'To‘lov olish'}
             </Button>
@@ -287,7 +305,7 @@ export function StudentDetail() {
           </button>
 
           <section className="space-y-3">
-            <Segmented label="Tarix" value={tab} onChange={setTab} options={[{ value: 'payments', label: 'To‘lovlar' }, { value: 'charges', label: 'Hisoblar' }, { value: 'reminders', label: 'Eslatmalar' }]} />
+            <FilterChips label="Tarix" value={tab} onChange={setTab} options={[{ id: 'payments', label: 'To‘lovlar' }, { id: 'charges', label: 'Hisoblar' }, { id: 'attendance', label: 'Davomat' }, { id: 'reminders', label: 'Eslatmalar' }]} />
 
             {tab === 'payments' && (payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : studentPayments.length === 0 ? <Empty title="To‘lovlar yo‘q" hint="Qabul qilingan to‘lovlar shu yerda ko‘rinadi." /> : (
               <div className="space-y-2">
@@ -326,6 +344,41 @@ export function StudentDetail() {
               </div>
             ))}
 
+            {tab === 'attendance' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <button type="button" aria-label="Oldingi oy" className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong" onClick={() => setMonth(prev => shiftMonth(prev, -1))}><ChevronLeft size={18} aria-hidden="true" /></button>
+                  <p className="text-sm font-semibold">{monthRange(month).label}</p>
+                  <button type="button" aria-label="Keyingi oy" disabled={month >= currentMonth()} className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong disabled:opacity-40" onClick={() => setMonth(prev => shiftMonth(prev, 1))}><ChevronRight size={18} aria-hidden="true" /></button>
+                </div>
+                {attendance.isPending ? <ListSkeleton rows={2} avatar={false} /> : attendance.isError ? <ErrorState error={attendance.error} onRetry={() => void attendance.refetch()} /> : attendance.data.data.marked === 0 ? (
+                  <Empty title="Davomat yo‘q" hint="Guruh darslarida belgilangan davomat shu yerda ko‘rinadi." />
+                ) : (
+                  <>
+                    <div className="grid grid-cols-4 gap-2 text-center">
+                      {([['Keldi', attendance.data.data.present, ''], ['Kechikdi', attendance.data.data.late, 'text-warning'], ['Kelmadi', attendance.data.data.absent, 'text-danger'], ['Davomat', `${attendance.data.data.rate}%`, rateTone(attendance.data.data.rate)]] as const).map(([label, value, tone]) => (
+                        <div key={label} className="rounded-xl bg-surface px-1 py-2.5">
+                          <p className={`num text-lg leading-none ${value === 0 ? '' : tone}`}>{value}</p>
+                          <p className="mt-1 text-[0.7rem] text-hint">{label}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-2">
+                      {attendance.data.data.items.map(item => (
+                        <Card key={item.lesson_id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold">{longDay(item.lesson_date)}</p>
+                            <p className="truncate text-xs text-hint">{item.group_name} · {item.starts_at}</p>
+                          </div>
+                          <Chip tone={MARK_TONE[item.status]}>{ATTENDANCE[item.status].label}</Chip>
+                        </Card>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {tab === 'reminders' && (reminders.isPending ? <ListSkeleton rows={2} avatar={false} /> : reminders.isError ? <ErrorState error={reminders.error} onRetry={() => void reminders.refetch()} /> : reminderRows.length === 0 ? <Empty title="Eslatma yuborilmagan" hint={parentLinked ? 'Avtomatik eslatmalar muddat yaqinlashganda yuboriladi.' : 'Ota-ona ulanmaguncha eslatmalar bormaydi.'} /> : (
               <div className="space-y-2">
                 {reminderRows.map(item => {
@@ -333,7 +386,7 @@ export function StudentDetail() {
                   return (
                     <Card key={item.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{item.recipient_label}</p>
+                        <p className="truncate text-sm font-semibold">{item.recipient_label}{item.purpose === 'absence' ? ' · davomat' : ''}</p>
                         <p className="truncate text-xs text-hint">{formatInstant(item.sent_at ?? item.created_at, true)}{item.reason && REASON[item.reason] ? ` · ${REASON[item.reason]}` : ''}</p>
                       </div>
                       <span className={`chip shrink-0 ${TONE_CLASS[status.tone]}`}>{status.label}</span>

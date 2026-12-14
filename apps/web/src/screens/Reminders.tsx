@@ -247,7 +247,7 @@ export function Reminders() {
                       {status.tone === 'ok' ? <Check size={12} aria-hidden="true" /> : status.tone === 'bad' ? <X size={12} aria-hidden="true" /> : null}{status.label}
                     </span>
                   </div>
-                  <p className="text-xs text-hint">{item.recipient_label} · {formatInstant(item.sent_at ?? item.created_at, true)}{reason ? ` · ${reason}` : ''}</p>
+                  <p className="text-xs text-hint">{item.purpose === 'absence' ? 'Davomat · ' : ''}{item.recipient_label} · {formatInstant(item.sent_at ?? item.created_at, true)}{reason ? ` · ${reason}` : ''}</p>
                   {hint && <p className="text-xs text-[#b4bcc6]">{hint}</p>}
                   {(canDismiss || item.status === 'unlinked') && (
                     <div className="flex gap-2 pt-0.5">

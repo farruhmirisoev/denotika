@@ -8,6 +8,7 @@ import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Field, Input, Screen, SectionTitle, Sheet } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
+import { GroupSchedule } from '../features/ScheduleEditor.tsx'
 
 export function GroupDetail() {
   const { id = '' } = useParams()
@@ -78,11 +79,13 @@ export function GroupDetail() {
             <Input value={name} onChange={e => setDraft({ name: e.target.value, description })} />
           </Field>
           <Field label="Izoh">
-            <Input value={description} onChange={e => setDraft({ name, description: e.target.value })} placeholder="Mashg‘ulot vaqti" />
+            <Input value={description} onChange={e => setDraft({ name, description: e.target.value })} placeholder="Masalan: boshlang‘ichlar" />
           </Field>
           <Button type="submit" full loading={save.isPending} disabled={name.trim().length < 2}>Saqlash</Button>
         </form>
       </Card>
+
+      <GroupSchedule groupId={id} />
 
       <section>
         <SectionTitle action={<Button variant="ghost" onClick={openPicker}>Tahrirlash</Button>}>

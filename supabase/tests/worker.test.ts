@@ -17,6 +17,14 @@ describe('bounded reminder dispatch', () => {
     expect(h.sent).toEqual(['Ali: 1 250 000,05 · 5-yanvar'])
     expect(h.finished).toEqual([{ status: 'sent', messageId: 77 }])
   })
+  it('renders the absence message with a human date and the lesson time', async () => {
+    const h = harness()
+    h.port.prepare = async () => ({ ready: true, chat_id: '123', attempt: 1,
+      template: 'Assalomu alaykum! {student_name} {lesson_date} kuni soat {lesson_time} dagi «{group_name}» mashg‘ulotiga kelmadi. Hurmat bilan, {coach_name}.',
+      variables: { student_name: 'Ali', lesson_date: '2026-12-14', lesson_time: '18:00', group_name: 'U-12', coach_name: 'Sardor' } })
+    await runBatch(h.port)
+    expect(h.sent).toEqual(['Assalomu alaykum! Ali 14-dekabr kuni soat 18:00 dagi «U-12» mashg‘ulotiga kelmadi. Hurmat bilan, Sardor.'])
+  })
   it('never sends obligations settled before dispatch', async () => {
     const h = harness(false); await runBatch(h.port)
     expect(h.sent).toHaveLength(0); expect(h.finished).toEqual([{ status: 'skipped' }])

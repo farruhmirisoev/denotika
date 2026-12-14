@@ -8,6 +8,7 @@ import { useAuth } from '../session.tsx'
 import { Avatar, Card, Chip, DashboardSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, LogoTile, Progress, Screen, SectionTitle } from '../ui.tsx'
 import { formatSomCompact } from '../lib/money.ts'
 import { formatDateDisplay } from '../lib/format.ts'
+import { TodayCard } from '../features/TodayCard.tsx'
 
 // Intl has no reliable Uzbek month names in every WebView, so spell them out.
 const UZ_MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
@@ -70,6 +71,8 @@ export function Dashboard() {
               </div>
             </div>
           </Card>
+
+          <TodayCard />
 
           <div className="grid grid-cols-2 gap-3">
             <Card className="space-y-2 p-3.5">

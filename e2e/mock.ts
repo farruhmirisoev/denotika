@@ -22,6 +22,20 @@ const COLLECTION_ID = uuid(401)
 type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null }
 type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; collection_id?: string }
 type MRule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
+type MSlot = { id: string; group_id: string; weekday: number; starts_at: string; ends_at: string }
+type MLesson = { id: string; schedule_id: string | null; original_date: string | null; group_id: string; date: string; starts_at: string; ends_at: string; cancelled: boolean; cancel_reason: string | null }
+type Mark = 'present' | 'late' | 'absent'
+
+/** "Today" as the test browser sees it (playwright.config pins Asia/Tashkent). */
+export function localISO(offsetDays = 0): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date())
+  const d = new Date(`${today}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + offsetDays)
+  return d.toISOString().slice(0, 10)
+}
+const isoDow = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() || 7
+const plusDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+
 type MPayment = { id: string; student_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; allocations: { charge_id: string; amount_minor: string }[] }
 
 export class MockApi {
@@ -53,7 +67,69 @@ export class MockApi {
     { id: uuid(301), student_id: uuid(102), amount_minor: som(450_000), method: 'card_transfer', received_at: '2026-12-02T09:00:00Z', reversed_at: null, allocations: [{ charge_id: uuid(204), amount_minor: som(450_000) }] },
   ]
 
+  // U-12 trains today and in two days at 18:00; U-14 has no schedule yet.
+  slots: MSlot[] = [
+    { id: uuid(701), group_id: GROUP_U12, weekday: isoDow(localISO()), starts_at: '18:00', ends_at: '19:30' },
+    { id: uuid(702), group_id: GROUP_U12, weekday: isoDow(localISO(2)), starts_at: '18:00', ends_at: '19:30' },
+  ]
+  lessons: MLesson[] = []
+  marks = new Map<string, Map<string, Mark>>()
+  absenceNotify = false
+
   constructor(readonly scenario: Scenario) {}
+
+  /** GET /schedule, same rules as public.lesson_calendar. */
+  calendar(from: string, to: string) {
+    const items: (MLesson & { id: string | null })[] = []
+    for (let day = from; day <= to; day = plusDays(day, 1)) {
+      for (const slot of this.slots.filter(s => s.weekday === isoDow(day))) {
+        if (this.lessons.some(l => l.schedule_id === slot.id && l.original_date === day)) continue
+        items.push({ id: null, schedule_id: slot.id, original_date: day, group_id: slot.group_id, date: day, starts_at: slot.starts_at, ends_at: slot.ends_at, cancelled: false, cancel_reason: null })
+      }
+    }
+    items.push(...this.lessons.filter(l => l.date >= from && l.date <= to))
+    return items.sort((a, b) => a.date.localeCompare(b.date) || a.starts_at.localeCompare(b.starts_at)).map(item => {
+      const marks = item.id ? [...(this.marks.get(item.id)?.values() ?? [])] : []
+      const slot = this.slots.find(s => s.id === item.schedule_id)
+      return {
+        ...item, group_name: item.group_id === GROUP_U12 ? 'U-12' : 'U-14', extra: !item.schedule_id,
+        moved: !!slot && (item.date !== item.original_date || item.starts_at !== slot.starts_at),
+        student_count: this.students.filter(s => s.group_id === item.group_id && !s.archived_at).length,
+        marked_count: marks.length, present_count: marks.filter(m => m !== 'absent').length, absent_count: marks.filter(m => m === 'absent').length,
+      }
+    })
+  }
+
+  ensureLesson(scheduleId: string, date: string): MLesson | null {
+    const existing = this.lessons.find(l => l.schedule_id === scheduleId && l.original_date === date)
+    if (existing) return existing
+    const slot = this.slots.find(s => s.id === scheduleId)
+    if (!slot || slot.weekday !== isoDow(date)) return null
+    const lesson = { id: uuid(++this.seq), schedule_id: slot.id, original_date: date, group_id: slot.group_id, date, starts_at: slot.starts_at, ends_at: slot.ends_at, cancelled: false, cancel_reason: null }
+    this.lessons.push(lesson)
+    return lesson
+  }
+
+  lessonDetail(lesson: MLesson) {
+    const marks = this.marks.get(lesson.id) ?? new Map<string, Mark>()
+    const roster = this.students.filter(s => marks.has(s.id) || (s.group_id === lesson.group_id && !s.archived_at))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name))
+      .map(s => ({ student_id: s.id, full_name: s.full_name, avatar_url: null, status: marks.get(s.id) ?? null, marked_at: null, archived: !!s.archived_at }))
+    return { ...lesson, group_name: lesson.group_id === GROUP_U12 ? 'U-12' : 'U-14', extra: !lesson.schedule_id, is_future: lesson.date > localISO(), roster }
+  }
+
+  attendanceFor(studentId: string, month: string) {
+    const items = this.lessons.filter(l => !l.cancelled && l.date.startsWith(month) && this.marks.get(l.id)?.has(studentId))
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map(l => ({ lesson_id: l.id, lesson_date: l.date, starts_at: l.starts_at, ends_at: l.ends_at, group_id: l.group_id, group_name: l.group_id === GROUP_U12 ? 'U-12' : 'U-14', status: this.marks.get(l.id)!.get(studentId)! }))
+    const count = (status: Mark) => items.filter(i => i.status === status).length
+    const marked = items.length
+    return { present: count('present'), late: count('late'), absent: count('absent'), marked, rate: marked ? Math.round(((count('present') + count('late')) / marked) * 100) : null, items }
+  }
+
+  groupSlots(groupId: string) {
+    return this.slots.filter(s => s.group_id === groupId).sort((a, b) => a.weekday - b.weekday || a.starts_at.localeCompare(b.starts_at))
+  }
 
   coach() {
     return { id: COACH_ID, full_name: 'Sardor Karimov', city: 'Toshkent', sport: 'Kurash', timezone: 'Asia/Tashkent', monthly_price_minor: som(450_000) }
@@ -134,6 +210,22 @@ export class MockApi {
       case 'DELETE /auth/session': return ok({})
       case 'GET /auth/link-status': return ok({ status: this.linkStatus, phone: this.linkStatus === 'active' ? '+998900000000' : null })
       case 'PATCH /profile': this.onboarded = true; return ok({ data: this.coach() })
+      case 'GET /profile': return ok({ data: { ...this.coach(), absence_notify: this.absenceNotify } })
+      case 'PUT /profile/absence-notify': this.absenceNotify = body?.enabled === true; return ok({ ok: true })
+      case 'GET /schedule': {
+        const from = query.get('from') ?? '', to = query.get('to') ?? ''
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail(400, 'INVALID_INPUT', 'range')
+        return ok({ data: this.calendar(from, to) })
+      }
+      case 'POST /lessons/open': {
+        const lesson = this.ensureLesson(String(body?.schedule_id), String(body?.date))
+        return lesson ? ok({ data: { id: lesson.id } }) : fail(404, 'NOT_FOUND', 'slot')
+      }
+      case 'POST /lessons': {
+        const lesson = { id: uuid(++this.seq), schedule_id: null, original_date: null, group_id: String(body?.group_id), date: String(body?.lesson_date), starts_at: String(body?.starts_at), ends_at: String(body?.ends_at), cancelled: false, cancel_reason: null }
+        this.lessons.push(lesson)
+        return ok({ data: { id: lesson.id } }, 201)
+      }
       case 'POST /realtime/token': return fail(503, 'UNAVAILABLE', 'realtime disabled in e2e')
       case 'GET /parent/me': {
         if (this.scenario !== 'parent') return ok({ data: [] })
@@ -159,8 +251,8 @@ export class MockApi {
         return ok({ data: { id } }, 201)
       }
       case 'GET /groups': return ok({ data: [
-        { id: GROUP_U12, name: 'U-12', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U12).length },
-        { id: GROUP_U14, name: 'U-14', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U14).length },
+        { id: GROUP_U12, name: 'U-12', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U12).length, schedule: this.groupSlots(GROUP_U12) },
+        { id: GROUP_U14, name: 'U-14', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U14).length, schedule: this.groupSlots(GROUP_U14) },
       ] })
       case 'GET /plans': return ok({ data: [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
       case 'GET /payments': return ok({ data: this.filteredPayments(query) })
@@ -204,6 +296,48 @@ export class MockApi {
     }
 
     let m: RegExpMatchArray | null
+    if ((m = path.match(/^\/lessons\/([^/]+)(\/attendance)?$/))) {
+      const lesson = this.lessons.find(l => l.id === m![1])
+      if (!lesson) return fail(404, 'NOT_FOUND', 'lesson')
+      if (method === 'GET' && !m[2]) return ok({ data: this.lessonDetail(lesson) })
+      if (method === 'PATCH' && !m[2]) {
+        if (body?.lesson_date) lesson.date = String(body.lesson_date)
+        if (body?.starts_at) lesson.starts_at = String(body.starts_at)
+        if (body?.ends_at) lesson.ends_at = String(body.ends_at)
+        if (typeof body?.cancelled === 'boolean') { lesson.cancelled = body.cancelled; lesson.cancel_reason = body.cancelled ? (String(body.cancel_reason ?? '') || null) : null }
+        return ok({ ok: true })
+      }
+      if (method === 'PUT' && m[2]) {
+        if (lesson.cancelled) return fail(400, 'LESSON_CANCELLED', 'LESSON_CANCELLED')
+        if (lesson.date > localISO()) return fail(400, 'LESSON_IN_FUTURE', 'LESSON_IN_FUTURE')
+        const marks = this.marks.get(lesson.id) ?? new Map<string, Mark>()
+        let notified = 0
+        for (const item of (body?.marks ?? []) as { student_id: string; status: Mark }[]) {
+          const student = this.students.find(s => s.id === item.student_id)
+          if (!student) return fail(403, 'FORBIDDEN', 'FORBIDDEN')
+          if (item.status === 'absent' && marks.get(item.student_id) !== 'absent' && this.absenceNotify && student.linked) notified++
+          marks.set(item.student_id, item.status)
+        }
+        this.marks.set(lesson.id, marks)
+        return ok({ data: { saved: marks.size, notified } })
+      }
+    }
+    if ((m = path.match(/^\/groups\/([^/]+)\/schedule$/))) {
+      const groupId = m[1]
+      if (method === 'GET') return ok({ data: this.groupSlots(groupId) })
+      if (method === 'PUT') {
+        const wanted = (body?.slots ?? []) as Omit<MSlot, 'id' | 'group_id'>[]
+        const kept = this.slots.filter(s => s.group_id !== groupId || wanted.some(w => w.weekday === s.weekday && w.starts_at === s.starts_at && w.ends_at === s.ends_at))
+        for (const w of wanted) {
+          if (!kept.some(s => s.group_id === groupId && s.weekday === w.weekday && s.starts_at === w.starts_at && s.ends_at === w.ends_at)) kept.push({ id: uuid(++this.seq), group_id: groupId, ...w })
+        }
+        this.slots = kept
+        return ok({ data: this.groupSlots(groupId) })
+      }
+    }
+    if (method === 'GET' && (m = path.match(/^\/students\/([^/]+)\/attendance$/))) {
+      return ok({ data: this.attendanceFor(m[1], query.get('month') ?? localISO().slice(0, 7)) })
+    }
     if (method === 'GET' && (m = path.match(/^\/students\/([^/]+)$/))) {
       const student = this.students.find(s => s.id === m![1])
       return student ? ok({ data: this.studentDto(student) }) : fail(404, 'NOT_FOUND', 'student')

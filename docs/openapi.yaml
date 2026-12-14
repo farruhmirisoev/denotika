@@ -168,6 +168,30 @@ paths:
     get:
       summary: 'Totals for the same filters as GET /payments (from, to, method, group_id, q); reversed payments are counted separately'
       responses: { '200': { description: PaymentTotals, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PaymentTotals' } } } } } } }
+  /schedule:
+    get:
+      summary: 'Lessons between from and to (YYYY-MM-DD, at most 62 days apart): existing lessons plus occurrences derived from weekly slots (id null until opened)'
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+  /lessons:
+    post: { summary: 'Add a one-off extra lesson { group_id, lesson_date, starts_at, ends_at } (Idempotency-Key required)' }
+  /lessons/open:
+    post: { summary: 'Turn a derived occurrence { schedule_id, date } into a lesson; idempotent, returns its id' }
+  /lessons/{id}:
+    get: { summary: 'Lesson with its roster (current group members plus anyone already marked) and is_future' }
+    patch: { summary: 'Move (lesson_date, starts_at, ends_at) or cancel/restore (cancelled, cancel_reason) one lesson' }
+  /lessons/{id}/attendance:
+    put: { summary: 'Save marks { marks: [{ student_id, status: present|late|absent }] }; returns { saved, notified }. Rejected for cancelled or future lessons' }
+  /groups/{id}/schedule:
+    get: { summary: 'Current weekly slots of a group (weekday 1=Mon … 7=Sun, HH:MM)' }
+    put: { summary: 'Replace weekly slots { slots: [{ weekday, starts_at, ends_at }] }; unchanged slots are kept, removed ones stop from today' }
+  /students/{id}/attendance:
+    get:
+      summary: 'One month of marked lessons (month=YYYY-MM) with present/late/absent counts and rate in percent'
+      parameters: [{ name: month, in: query, schema: { type: string, example: '2026-12' } }]
+  /profile/absence-notify:
+    put: { summary: 'Switch the parent "did not come" message on or off { enabled }' }
   /payments/{id}/reversal:
     post: { summary: Reverse a payment, retaining history }
   /collections:

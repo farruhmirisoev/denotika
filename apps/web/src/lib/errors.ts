@@ -40,6 +40,10 @@ const MESSAGES: Record<string, string> = {
   INVALID_INVITE: 'Havola eskirgan yoki noto‘g‘ri. Murabbiydan yangisini so‘rang.',
   INVALID_LOCAL_TIME: 'Vaqtni to‘g‘ri tanlang.',
   INVALID_TIMEZONE: 'Vaqt mintaqasi noto‘g‘ri.',
+  INVALID_TIME: 'Tugash vaqti boshlanishidan keyin bo‘lsin.',
+  INVALID_RANGE: 'Sana oralig‘i noto‘g‘ri.',
+  LESSON_CANCELLED: 'Dars bekor qilingan. Davomat belgilash uchun avval uni tiklang.',
+  LESSON_IN_FUTURE: 'Davomatni dars kuni belgilash mumkin.',
 }
 
 export const GENERIC_ERROR = 'Nimadir xato ketdi. Qayta urinib ko‘ring.'

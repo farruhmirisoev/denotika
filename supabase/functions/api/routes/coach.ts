@@ -87,7 +87,7 @@ export async function getDebtors(ctx: Ctx): Promise<Response> {
 }
 // Photos live in a private bucket; each read hands out short-lived signed URLs.
 // A storage hiccup only drops the photo, never the list.
-async function withAvatars(rows: Row[]): Promise<Row[]> {
+export async function withAvatars(rows: Row[]): Promise<Row[]> {
   const paths = rows.map(row => row.avatar_path).filter((path): path is string => typeof path === 'string' && path.length > 0)
   if (!paths.length) return rows.map(row => ({ ...row, avatar_url: null }))
   const urls = new Map<string, string>()
@@ -173,11 +173,18 @@ export async function createPlan(ctx: Ctx): Promise<Response> {
 export async function listGroups(ctx: Ctx): Promise<Response> {
   const { limit, cursor } = pageParams(ctx.url)
   const { db } = await authed(ctx)
-  let q: Query = db.from('groups').select('*, group_members(count)').eq('coach_id', coachId(ctx)).is('archived_at', null)
+  let q: Query = db.from('groups').select('*, group_members(count), group_schedules(weekday,starts_at,ends_at,valid_to)').eq('coach_id', coachId(ctx)).is('archived_at', null)
   if (cursor) q = q.gt('id', cursor)
   const { data, error } = await q.order('id', { ascending: true }).limit(limit)
   if (error) dbError(error)
-  const rows = ((data ?? []) as (Row & { group_members?: { count: number }[] })[]).map(({ group_members, ...rest }): Row => ({ ...rest, student_count: group_members?.[0]?.count ?? 0 }))
+  type Slot = { weekday: number; starts_at: string; ends_at: string; valid_to: string | null }
+  const rows = ((data ?? []) as (Row & { group_members?: { count: number }[]; group_schedules?: Slot[] })[]).map(({ group_members, group_schedules, ...rest }): Row => ({
+    ...rest, student_count: group_members?.[0]?.count ?? 0,
+    // Current weekly slots only, as "HH:MM".
+    schedule: (group_schedules ?? []).filter(slot => !slot.valid_to)
+      .map(slot => ({ weekday: slot.weekday, starts_at: slot.starts_at.slice(0, 5), ends_at: slot.ends_at.slice(0, 5) }))
+      .sort((a, b) => a.weekday - b.weekday || a.starts_at.localeCompare(b.starts_at)),
+  }))
   const next = rows.length === limit ? String(rows[rows.length - 1].id) : null
   return json({ data: rows, next_cursor: next }, ctx)
 }

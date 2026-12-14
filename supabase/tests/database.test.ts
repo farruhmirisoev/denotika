@@ -171,6 +171,77 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     expect(row).toMatchObject({ telegram: 'ali_boxing', avatar_path: `${ids.coach}/${ids.student}/1.webp`, student_status: 'unlinked', connection_status: 'linked' })
     expect(row!.last_paid_at).not.toBeNull()
   })
+  it('keeps a weekly schedule and derives lessons from it', async () => {
+    await db.exec('reset role')
+    const { today, dow } = (await scalar("select (now() at time zone 'Asia/Tashkent')::date::text as today, extract(isodow from (now() at time zone 'Asia/Tashkent')::date)::int as dow"))! as { today: string; dow: number }
+    await asActor()
+    const group = (await scalar('select id from public.groups where name=$1', ['Morning']))!.id
+    const slots = [{ weekday: dow, starts_at: '18:00', ends_at: '19:30' }]
+    const saved = (await scalar('select public.set_group_schedule($1,$2,$3::jsonb) as r', [ids.coach, group, JSON.stringify(slots)]))!.r as { id: string }[]
+    expect(saved).toHaveLength(1)
+    // Saving the same slots again keeps the same slot.
+    expect((await scalar('select public.set_group_schedule($1,$2,$3::jsonb) as r', [ids.coach, group, JSON.stringify(slots)]))!.r).toEqual(saved)
+    await expect(db.query('select public.set_group_schedule($1,$2,$3::jsonb)', [ids.otherCoach, group, JSON.stringify(slots)])).rejects.toThrow('FORBIDDEN')
+    await expect(db.query('select public.set_group_schedule($1,$2,$3::jsonb)', [ids.coach, group, JSON.stringify([{ weekday: dow, starts_at: '19:00', ends_at: '18:00' }])])).rejects.toThrow()
+    const week = (await scalar("select public.lesson_calendar($1,$2::date,$2::date+6) as r", [ids.coach, today]))!.r as { id: string | null; date: string; student_count: number; starts_at: string }[]
+    expect(week).toHaveLength(1)
+    expect(week[0]).toMatchObject({ id: null, date: today, starts_at: '18:00', student_count: 1 })
+    await expect(db.query("select public.lesson_calendar($1,$2::date,$2::date+90)", [ids.coach, today])).rejects.toThrow('INVALID_RANGE')
+  })
+  it('marks attendance per student and messages parents only when switched on', async () => {
+    await db.exec('reset role')
+    const { today } = (await scalar("select (now() at time zone 'Asia/Tashkent')::date::text as today"))! as { today: string }
+    const parents = (await scalar("select count(*)::int as n from public.student_access where student_id=$1 and role='parent' and revoked_at is null", [ids.student]))!.n as number
+    expect(parents).toBeGreaterThan(0)
+    await asActor()
+    const slot = (await scalar('select id from public.group_schedules where coach_id=$1 and valid_to is null', [ids.coach]))!.id
+    const lesson = (await scalar('select public.open_lesson($1,$2,$3) as id', [ids.coach, slot, today]))!.id
+    expect((await scalar('select public.open_lesson($1,$2,$3) as id', [ids.coach, slot, today]))!.id).toBe(lesson)
+    const mark = (status: string) => scalar('select public.mark_attendance($1,$2,$3::jsonb) as r', [ids.coach, lesson, JSON.stringify([{ student_id: ids.student, status }])]).then(row => row!.r)
+    expect(await mark('absent')).toEqual({ saved: 1, notified: 0 })
+    await db.query('select public.set_absence_notify($1,true)', [ids.coach])
+    expect(await mark('present')).toEqual({ saved: 1, notified: 0 })
+    expect(await mark('absent')).toEqual({ saved: 1, notified: parents })
+    expect(await mark('absent')).toEqual({ saved: 1, notified: 0 })
+    expect((await scalar("select count(*)::int as n from public.attendance where lesson_id=$1", [lesson]))!.n).toBe(1)
+    const day = (await scalar('select public.lesson_calendar($1,$2::date,$2::date) as r', [ids.coach, today]))!.r as Record<string, unknown>[]
+    expect(day).toHaveLength(1)
+    expect(day[0]).toMatchObject({ id: lesson, marked_count: 1, absent_count: 1, present_count: 0 })
+    const detail = (await scalar('select public.lesson_detail($1,$2) as r', [ids.coach, lesson]))!.r as { roster: { student_id: string; status: string }[] }
+    expect(detail.roster).toEqual([expect.objectContaining({ student_id: ids.student, status: 'absent' })])
+    expect((await db.query('select status from public.attendance_history where student_id=$1', [ids.student])).rows).toEqual([{ status: 'absent' }])
+    await expect(db.query('select public.mark_attendance($1,$2,$3::jsonb)', [ids.coach, lesson, JSON.stringify([{ student_id: ids.otherStudent, status: 'present' }])])).rejects.toThrow('FORBIDDEN')
+    await expect(db.query('select public.lesson_detail($1,$2)', [ids.otherCoach, lesson])).rejects.toThrow('FORBIDDEN')
+    await db.query('select public.set_absence_notify($1,false)', [ids.coach])
+  })
+  it('moves, cancels and adds lessons without double-counting the slot', async () => {
+    await db.exec('reset role')
+    const { today } = (await scalar("select (now() at time zone 'Asia/Tashkent')::date::text as today"))! as { today: string }
+    await asActor()
+    const slot = (await scalar('select id from public.group_schedules where coach_id=$1 and valid_to is null', [ids.coach]))!.id
+    const lesson = (await scalar('select public.open_lesson($1,$2,$3) as id', [ids.coach, slot, today]))!.id
+    await db.query("select public.update_lesson($1,$2,$3::jsonb)", [ids.coach, lesson, JSON.stringify({ lesson_date: today, starts_at: '17:00', ends_at: '18:00' })])
+    const day = (await scalar('select public.lesson_calendar($1,$2::date,$2::date) as r', [ids.coach, today]))!.r as Record<string, unknown>[]
+    expect(day).toEqual([expect.objectContaining({ id: lesson, starts_at: '17:00', moved: true })])
+    await db.query("select public.update_lesson($1,$2,$3::jsonb)", [ids.coach, lesson, JSON.stringify({ cancelled: true, cancel_reason: 'Zal band' })])
+    await expect(db.query('select public.mark_attendance($1,$2,$3::jsonb)', [ids.coach, lesson, JSON.stringify([{ student_id: ids.student, status: 'present' }])])).rejects.toThrow('LESSON_CANCELLED')
+    // Cancelled lessons drop out of the student's attendance history.
+    expect((await db.query('select * from public.attendance_history where student_id=$1', [ids.student])).rows).toHaveLength(0)
+    await db.query("select public.update_lesson($1,$2,$3::jsonb)", [ids.coach, lesson, JSON.stringify({ cancelled: false })])
+    expect((await scalar('select cancel_reason from public.lessons where id=$1', [lesson]))!.cancel_reason).toBeNull()
+    const group = (await scalar('select id from public.groups where name=$1', ['Morning']))!.id
+    const extra = { group_id: group, lesson_date: today, starts_at: '08:00', ends_at: '09:00' }
+    const created = (await scalar('select public.create_lesson($1,$2,$3::jsonb) as r', [ids.coach, 'lesson-key-0001', JSON.stringify(extra)]))!.r
+    expect((await scalar('select public.create_lesson($1,$2,$3::jsonb) as r', [ids.coach, 'lesson-key-0001', JSON.stringify(extra)]))!.r).toEqual(created)
+    const after = (await scalar('select public.lesson_calendar($1,$2::date,$2::date) as r', [ids.coach, today]))!.r as { starts_at: string; extra: boolean }[]
+    expect(after.map(item => [item.starts_at, item.extra])).toEqual([['08:00', true], ['17:00', false]])
+    const future = (await scalar("select public.create_lesson($1,$2,$3::jsonb) as r", [ids.coach, 'lesson-key-0002', JSON.stringify({ ...extra, lesson_date: '2099-01-01' })]))!.r as { id: string }
+    await expect(db.query('select public.mark_attendance($1,$2,$3::jsonb)', [ids.coach, future.id, JSON.stringify([{ student_id: ids.student, status: 'present' }])])).rejects.toThrow('LESSON_IN_FUTURE')
+    // Removing the weekly slot keeps the lesson that already happened.
+    await db.query('select public.set_group_schedule($1,$2,$3::jsonb)', [ids.coach, group, '[]'])
+    expect((await scalar('select count(*)::int as n from public.group_schedules where coach_id=$1 and valid_to is null', [ids.coach]))!.n).toBe(0)
+    expect((await scalar('select count(*)::int as n from public.lessons where id=$1', [lesson]))!.n).toBe(1)
+  })
   it('rejects Realtime-only tokens and revoked sessions for business data', async () => {
     await asActor(ids.user, ids.session, 'realtime')
     expect((await db.query('select * from public.students')).rows).toHaveLength(0)

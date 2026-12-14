@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Home, LayoutGrid, Users, Wallet } from 'lucide-react'
+import { CalendarDays, Home, LayoutGrid, Users, Wallet } from 'lucide-react'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useEffect } from 'react'
 import { AuthProvider, useAuth } from './session.tsx'
@@ -22,6 +22,8 @@ const Groups = lazy(() => import('./screens/Groups.tsx').then(m => ({ default: m
 const GroupDetail = lazy(() => import('./screens/GroupDetail.tsx').then(m => ({ default: m.GroupDetail })))
 const CollectionDetail = lazy(() => import('./screens/CollectionDetail.tsx').then(m => ({ default: m.CollectionDetail })))
 const Payments = lazy(() => import('./screens/Payments.tsx').then(m => ({ default: m.Payments })))
+const Schedule = lazy(() => import('./screens/Schedule.tsx').then(m => ({ default: m.Schedule })))
+const Lesson = lazy(() => import('./screens/Lesson.tsx').then(m => ({ default: m.Lesson })))
 const More = lazy(() => import('./screens/More.tsx').then(m => ({ default: m.More })))
 const ParentView = lazy(() => import('./screens/Parent.tsx').then(m => ({ default: m.ParentView })))
 
@@ -54,6 +56,7 @@ function NotTelegram() {
 const tabs = [
   { to: '/app', label: 'Bosh', icon: Home, match: [] as string[] },
   { to: '/app/students', label: 'O‘quvchilar', icon: Users, match: ['/app/students'] },
+  { to: '/app/schedule', label: 'Jadval', icon: CalendarDays, match: ['/app/schedule', '/app/lessons'] },
   { to: '/app/payments', label: 'To‘lovlar', icon: Wallet, match: ['/app/payments'] },
   { to: '/app/more', label: 'Ko‘proq', icon: LayoutGrid, match: ['/app/more', '/app/collections', '/app/reminders', '/app/groups', '/app/plans'] },
 ]
@@ -72,7 +75,7 @@ function CoachShell() {
         <Outlet />
       </Suspense>
       <nav className="fixed inset-x-0 bottom-0 z-10 px-4 pb-[max(env(safe-area-inset-bottom),16px)]" aria-label="Asosiy bo‘limlar">
-        <div className="mx-auto flex max-w-md items-center justify-between gap-1 rounded-[24px] border border-border-strong bg-surface/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-md items-center justify-between gap-0.5 rounded-[24px] border border-border-strong bg-surface/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           {tabs.map(tab => {
             const Icon = tab.icon
             const isActive = isTabActive(tab, pathname)
@@ -83,7 +86,7 @@ function CoachShell() {
                 aria-label={tab.label}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => haptic('selection')}
-                className={`press flex min-h-12 items-center justify-center gap-2 rounded-[18px] text-[0.8rem] font-bold transition-[background-color,color,flex-grow] duration-300 ${isActive ? 'flex-[1.9] bg-accent px-3 text-accent-text' : 'flex-1 text-hint'}`}
+                className={`press flex min-h-12 items-center justify-center gap-1.5 rounded-[18px] text-[0.8rem] font-bold transition-[background-color,color,flex-grow] duration-300 ${isActive ? 'flex-[2.5] bg-accent px-2.5 text-accent-text' : 'flex-1 text-hint'}`}
               >
                 <Icon size={isActive ? 18 : 21} strokeWidth={isActive ? 2.5 : 2} aria-hidden="true" />
                 {isActive && <span className="truncate">{tab.label}</span>}
@@ -145,6 +148,8 @@ function Root() {
           <Route index element={<Dashboard />} />
           <Route path="students" element={<Students />} />
           <Route path="students/:id" element={<StudentDetail />} />
+          <Route path="schedule" element={<Schedule />} />
+          <Route path="lessons/:id" element={<Lesson />} />
           <Route path="payments" element={<Payments />} />
           <Route path="more" element={<More />} />
           <Route path="collections" element={<Collections />} />

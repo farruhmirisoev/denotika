@@ -4,6 +4,7 @@ import type { Ctx } from '../_shared/context.ts'
 import * as auth from './routes/auth.ts'
 import * as coach from './routes/coach.ts'
 import * as me from './routes/me.ts'
+import * as schedule from './routes/schedule.ts'
 
 type Params = Record<string, string>
 type Handler = (ctx: Ctx, params: Params) => Promise<Response>
@@ -18,6 +19,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'POST', pattern: ['invites', 'redeem'], handler: ctx => auth.redeemInvite(ctx) },
   { method: 'GET', pattern: ['profile'], handler: ctx => coach.getProfile(ctx) },
   { method: 'PATCH', pattern: ['profile'], handler: ctx => coach.patchProfile(ctx) },
+  { method: 'PUT', pattern: ['profile', 'absence-notify'], handler: ctx => schedule.setAbsenceNotify(ctx) },
   { method: 'GET', pattern: ['contexts'], handler: ctx => coach.getContexts(ctx) },
   { method: 'GET', pattern: ['dashboard'], handler: ctx => coach.getDashboard(ctx) },
   { method: 'GET', pattern: ['dashboard', 'debtors'], handler: ctx => coach.getDebtors(ctx) },
@@ -29,6 +31,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'PUT', pattern: ['students', ':id', 'avatar'], handler: (ctx, p) => coach.putAvatar(ctx, p.id) },
   { method: 'DELETE', pattern: ['students', ':id', 'avatar'], handler: (ctx, p) => coach.deleteAvatar(ctx, p.id) },
   { method: 'POST', pattern: ['students', ':id', 'archive'], handler: (ctx, p) => coach.archiveStudent(ctx, p.id) },
+  { method: 'GET', pattern: ['students', ':id', 'attendance'], handler: (ctx, p) => schedule.studentAttendance(ctx, p.id) },
   { method: 'GET', pattern: ['plans'], handler: ctx => coach.listPlans(ctx) },
   { method: 'POST', pattern: ['plans'], handler: ctx => coach.createPlan(ctx) },
   { method: 'GET', pattern: ['groups'], handler: ctx => coach.listGroups(ctx) },
@@ -38,6 +41,14 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'PATCH', pattern: ['groups', ':id'], handler: (ctx, p) => coach.patchGroup(ctx, p.id) },
   { method: 'PUT', pattern: ['groups', ':id', 'members'], handler: (ctx, p) => coach.replaceGroupMembers(ctx, p.id) },
   { method: 'POST', pattern: ['groups', ':id', 'archive'], handler: (ctx, p) => coach.archiveGroup(ctx, p.id) },
+  { method: 'GET', pattern: ['groups', ':id', 'schedule'], handler: (ctx, p) => schedule.groupSchedule(ctx, p.id) },
+  { method: 'PUT', pattern: ['groups', ':id', 'schedule'], handler: (ctx, p) => schedule.putGroupSchedule(ctx, p.id) },
+  { method: 'GET', pattern: ['schedule'], handler: ctx => schedule.calendar(ctx) },
+  { method: 'POST', pattern: ['lessons'], handler: ctx => schedule.createLesson(ctx) },
+  { method: 'POST', pattern: ['lessons', 'open'], handler: ctx => schedule.openLesson(ctx) },
+  { method: 'GET', pattern: ['lessons', ':id'], handler: (ctx, p) => schedule.getLesson(ctx, p.id) },
+  { method: 'PATCH', pattern: ['lessons', ':id'], handler: (ctx, p) => schedule.patchLesson(ctx, p.id) },
+  { method: 'PUT', pattern: ['lessons', ':id', 'attendance'], handler: (ctx, p) => schedule.markAttendance(ctx, p.id) },
   { method: 'GET', pattern: ['subscriptions'], handler: ctx => coach.listSubscriptions(ctx) },
   { method: 'POST', pattern: ['subscriptions'], handler: ctx => coach.startSubscription(ctx) },
   { method: 'PATCH', pattern: ['subscriptions', ':id'], handler: (ctx, p) => coach.updateSubscription(ctx, p.id) },

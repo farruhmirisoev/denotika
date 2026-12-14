@@ -17,6 +17,8 @@ const routes = [
   '/app/payments?month=2026-12',
   '/app/payments?month=all',
   '/app/more',
+  '/app/schedule',
+  `/app/groups/${uuid(12)}`,
 ]
 
 async function overflow(page: Page) {
@@ -56,6 +58,23 @@ test.describe('320 px layout', () => {
   test('student edit sheet fits', async ({ page }) => {
     await page.goto(`/app/students/${uuid(103)}`)
     await page.getByRole('button', { name: 'Tahrirlash' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    const result = await overflow(page)
+    expect(result.offenders).toEqual([])
+  })
+
+  test('lesson attendance screen fits', async ({ page }) => {
+    await page.goto('/app/schedule')
+    await page.getByRole('button', { name: /U-12, 18:00/ }).click()
+    await expect(page.getByRole('radiogroup', { name: /Jasur Nazarov/ })).toBeVisible()
+    const result = await overflow(page)
+    expect(result.offenders).toEqual([])
+    expect(result.scroll).toBeLessThanOrEqual(0)
+  })
+
+  test('schedule editor sheet fits', async ({ page }) => {
+    await page.goto(`/app/groups/${uuid(12)}`)
+    await page.getByRole('button', { name: /Jadval qo‘shish/ }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     const result = await overflow(page)
     expect(result.offenders).toEqual([])

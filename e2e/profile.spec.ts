@@ -13,9 +13,9 @@ test('shows contacts, notes and history tabs', async ({ page, api }) => {
   await expect(page.getByRole('link', { name: 'O‘quvchiga qo‘ng‘iroq' })).toHaveAttribute('href', 'tel:+998935551122')
   await expect(page.getByRole('link', { name: 'Ota-onaga qo‘ng‘iroq' })).toHaveAttribute('href', 'tel:+998901234567')
 
-  await page.getByRole('radio', { name: 'Hisoblar' }).click()
+  await page.getByRole('tab', { name: 'Hisoblar' }).click()
   await expect(page.getByText('Dekabr · oylik')).toBeVisible()
-  await page.getByRole('radio', { name: 'Eslatmalar' }).click()
+  await page.getByRole('tab', { name: 'Eslatmalar' }).click()
   await expect(page.getByText('Yuborildi')).toBeVisible()
   expect(api.last('GET', '/reminder-history')?.query.get('student_id')).toBe(JASUR)
 })
