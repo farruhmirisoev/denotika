@@ -43,7 +43,9 @@ export const paymentInput = z.strictObject({
   method: z.enum(['cash', 'card_transfer']),
   allocations: z.array(z.strictObject({ charge_id: uuid, amount_minor: money })).min(1).max(100),
 }).refine(value => new Set(value.allocations.map(item => item.charge_id)).size === value.allocations.length, 'Duplicate charge')
-export const profileInput = z.strictObject({ full_name: name, city: name, sport: name, monthly_price_minor: money, timezone: timezone.default('Asia/Tashkent') })
+/** Sign-up needs a name only; every field is optional on later edits. */
+const profileText = z.string().trim().max(80)
+export const profileInput = z.strictObject({ full_name: name.optional(), city: profileText.optional(), sport: profileText.optional(), monthly_price_minor: money.optional(), timezone: timezone.optional() })
 export const reminderRuleInput = z.strictObject({ days_offset: z.number().int().min(-30).max(30), local_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), template: templateText, enabled: z.boolean().default(true) })
 /** "HH:MM", 24-hour. */
 export const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)

@@ -6,6 +6,7 @@ import { api, fetchAll } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Card, Screen, Skeleton } from '../ui.tsx'
 import type { LucideIcon } from 'lucide-react'
+import { ProfileCard } from '../features/ProfileCard.tsx'
 
 type Entry = { to: string; title: string; hint: string; icon: LucideIcon; meta?: string }
 
@@ -29,6 +30,7 @@ export function More() {
 
   return (
     <Screen title="Ko‘proq">
+      <ProfileCard />
       <div className="space-y-2.5">
         {entries.map(entry => {
           const Icon = entry.icon

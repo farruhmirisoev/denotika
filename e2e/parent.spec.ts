@@ -4,6 +4,10 @@ test.use({ scenario: 'parent' })
 
 test('linked parent sees the child read-only, without coach navigation', async ({ page, api }) => {
   await page.goto('/')
+  // Parents get their messages in the bot chat; the app only confirms the link.
+  await expect(page.getByRole('heading', { name: 'Ulandingiz' })).toBeVisible()
+  await expect(page.getByText('Ilovani ochish shart emas', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Hisob va davomatni ko‘rish' }).click()
   await expect(page.getByRole('heading', { name: 'Farzandim' })).toBeVisible()
   await expect(page.getByText('Jasur Nazarov')).toBeVisible()
   await expect(page.getByText('Dekabr · oylik')).toBeVisible()
@@ -32,6 +36,7 @@ test('parent sees the child’s attendance for the month', async ({ page, api })
   const came = expected.filter(([, status]) => status !== 'absent').length
 
   await page.goto('/')
+  await page.getByRole('button', { name: 'Hisob va davomatni ko‘rish' }).click()
   const block = page.getByRole('region', { name: 'Davomat' })
   await expect(block.getByText(`${came} / ${expected.length} darsga keldi`)).toBeVisible()
   await expect(block.getByText(`${Math.round((came / expected.length) * 100)}%`)).toBeVisible()

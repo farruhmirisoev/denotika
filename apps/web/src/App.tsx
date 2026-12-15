@@ -25,7 +25,7 @@ const Payments = lazy(() => import('./screens/Payments.tsx').then(m => ({ defaul
 const Schedule = lazy(() => import('./screens/Schedule.tsx').then(m => ({ default: m.Schedule })))
 const Lesson = lazy(() => import('./screens/Lesson.tsx').then(m => ({ default: m.Lesson })))
 const More = lazy(() => import('./screens/More.tsx').then(m => ({ default: m.More })))
-const ParentView = lazy(() => import('./screens/Parent.tsx').then(m => ({ default: m.ParentView })))
+const ParentHome = lazy(() => import('./screens/Parent.tsx').then(m => ({ default: m.ParentHome })))
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: 1 } },
@@ -126,7 +126,7 @@ function Gate() {
     case 'onboarding':
       return <Onboarding />
     case 'parent':
-      return <ParentView />
+      return <ParentHome />
     case 'coach':
       // coachId present is handled by Root's router; here only the picker remains.
       return <ContextPicker coaches={coaches} />

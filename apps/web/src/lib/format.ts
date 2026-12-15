@@ -95,3 +95,8 @@ export function timeOf(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 export const RELATIONSHIPS: Record<string, string> = { mother: 'Ona', father: 'Ota', guardian: 'Vasiy' }
+
+/** "Kurash · Samarqand", or '' when the coach has not filled these in. */
+export function coachDetails(coach: { sport?: string; city?: string }): string {
+  return [coach.sport, coach.city].map(value => value?.trim()).filter(Boolean).join(' · ')
+}

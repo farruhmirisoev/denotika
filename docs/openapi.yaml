@@ -123,7 +123,7 @@ paths:
       responses: { '200': { description: Session } }
   /profile:
     get: { summary: Coach profile, responses: { '200': { description: Coach } } }
-    patch: { summary: Create/update coach profile (first run creates the coach context) }
+    patch: { summary: 'Create or update the coach profile. Sign-up needs full_name only; city, sport, monthly_price_minor and timezone are optional, and later edits change only the fields sent' }
   /dashboard:
     get:
       summary: Monthly collection summary (collected/expected/debt/arrears/counts)

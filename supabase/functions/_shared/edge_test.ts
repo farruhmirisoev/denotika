@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readJson, corsHeaders, offsetParams, pageParams } from './http.ts'
 import { handleApi } from '../api/index.ts'
-import { handleWebhook } from '../telegram-webhook/index.ts'
+import { botReply, handleWebhook } from '../telegram-webhook/index.ts'
 import { handleWorker } from '../reminder-worker/index.ts'
 Deno.env.set('TELEGRAM_BOT_TOKEN', 'synthetic-test-token')
 Deno.env.set('TELEGRAM_WEBHOOK_SECRET', 'synthetic-webhook-secret')
@@ -64,4 +64,20 @@ Deno.test('avatar uploads are identified by magic bytes and stored under version
   assert.equal((await readImage(new Request('https://x', { method: 'PUT', body: webp }))).mime, 'image/webp')
   await assert.rejects(readImage(new Request('https://x', { method: 'PUT', body: '<svg/>' })), /INVALID_IMAGE/)
   await assert.rejects(readImage(new Request('https://x', { method: 'PUT', body: new Uint8Array(AVATAR_MAX_BYTES + 1) })), /IMAGE_TOO_LARGE/)
+})
+
+Deno.test('bot replies: one /start message, parent linking in the chat', () => {
+  const app = 'https://app.example/denotika/'
+  const start = botReply({ text: '/start', contact: false, invite: false }, { ok: true, verified: false }, app)!
+  assert.match(start.text, /Denotika/)
+  assert.deepEqual(start.reply_markup, { inline_keyboard: [[{ text: 'Ilovani ochish', web_app: { url: app } }]] })
+  const ask = botReply({ text: '/start abc', contact: false, invite: true }, { ok: true, verified: false }, app)!
+  assert.equal((ask.reply_markup as { keyboard: { request_contact: boolean }[][] }).keyboard[0][0].request_contact, true)
+  const linked = botReply({ contact: true, invite: false }, { ok: true, verified: true, invite: { ok: true, student_name: 'Ali', coach_name: 'Aziz Karimov' } }, app)!
+  assert.match(linked.text, /Alining ota-onasi sifatida ulandingiz \(murabbiy: Aziz Karimov\)/)
+  assert.deepEqual(linked.reply_markup, { remove_keyboard: true })
+  assert.match(botReply({ text: '/start abc', contact: false, invite: true }, { ok: true, verified: true, invite: { ok: false, code: 'PHONE_MISMATCH' } }, app)!.text, /mos kelmadi/)
+  assert.match(botReply({ contact: true, invite: false }, { ok: true, verified: true }, app)!.text, /tasdiqlandi/)
+  assert.equal(botReply({ text: '/start', contact: false, invite: false }, { duplicate: true }, app), null)
+  assert.equal(botReply({ text: 'salom', contact: false, invite: false }, { ok: true, verified: true }, app), null)
 })

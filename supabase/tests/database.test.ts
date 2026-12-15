@@ -261,3 +261,35 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     expect((await db.query('select * from public.students')).rows).toHaveLength(0)
   })
 })
+describe('simple sign-up and chat-only parent linking', () => {
+  const coachUser = '10000000-0000-4000-8000-000000000071', coachSession = '50000000-0000-4000-8000-000000000071'
+  it('creates a coach from a name only and edits fields one at a time', async () => {
+    await db.exec('reset role')
+    await db.query("insert into public.app_users(id,telegram_id,first_name,verified_at) values($1,7100,'Aziz',now())", [coachUser])
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values($1,$2,'s71','s71',now()+interval '1 hour',true)", [coachSession, coachUser])
+    await asActor(coachUser, coachSession)
+    const created = (await scalar('select public.save_profile($1::jsonb) as r', [{ full_name: 'Aziz Karimov' }]))!.r as Record<string, unknown>
+    expect(created).toMatchObject({ full_name: 'Aziz Karimov', city: '', sport: '', timezone: 'Asia/Tashkent', monthly_price_minor: '0' })
+    expect((await scalar('select count(*)::int as n from public.membership_plans where coach_id=$1', [created.id]))!.n).toBe(0)
+    const edited = (await scalar('select public.save_profile($1::jsonb) as r', [{ city: 'Samarqand', sport: 'Kurash' }]))!.r
+    expect(edited).toMatchObject({ full_name: 'Aziz Karimov', city: 'Samarqand', sport: 'Kurash' })
+    await expect(db.query('select public.save_profile($1::jsonb)', [{ full_name: 'A' }])).rejects.toThrow()
+    await db.exec('reset role')
+  })
+  it('links a parent who opens the invite after sharing their phone, and reports failures', async () => {
+    await db.exec('reset role')
+    await db.query("update public.students set parent_phone='+998907200000' where id=$1", [ids.student])
+    await db.query("insert into private.invitations(coach_id,student_id,role,expected_phone,token_hash,expires_at,created_by) values($1,$2,'parent','+998907200000','invite-72',now()+interval '7 days',$3)", [ids.coach, ids.student, ids.user])
+    const update = (id: number, phone: string | null, invite: string | null) => scalar('select public.apply_telegram_update($1,$2,$3,$4,$5,$6,$7) as r', [id, 7200, 'Malika', 7200, phone, true, invite]).then(row => row!.r as Record<string, unknown>)
+    expect(await update(720, '+998907200000', null)).toEqual({ ok: true, verified: true })
+    const linked = await update(721, null, 'invite-72')
+    expect(linked).toMatchObject({ verified: true, invite: { ok: true, student_name: 'Ali', coach_name: expect.any(String) } })
+    expect(await update(721, null, 'invite-72')).toEqual({ duplicate: true })
+    // The same link again: already used, reported once, then forgotten.
+    expect(await update(722, null, 'invite-72')).toMatchObject({ invite: { ok: false, code: 'INVALID_INVITE' } })
+    expect(await update(723, null, null)).toEqual({ ok: true, verified: true })
+    // A newcomer opening a link before sharing a phone is asked for it first.
+    expect(await scalar('select public.apply_telegram_update($1,$2,$3,$4,$5,$6,$7) as r', [724, 7300, 'New', 7300, null, true, 'invite-72']).then(row => row!.r)).toEqual({ ok: true, verified: false })
+    await db.query("update public.students set parent_phone='+998901111111' where id=$1", [ids.student])
+  })
+})

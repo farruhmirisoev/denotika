@@ -4,10 +4,41 @@ import type { Charge, Payment, Student } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
 import { useRealtimeSync } from '../lib/realtime.ts'
 import { formatSom } from '@denotika/contracts/money'
-import { Avatar, Card, Chip, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, Money, Screen, SectionTitle } from '../ui.tsx'
+import { Avatar, Button, Card, Chip, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, Money, Screen, SectionTitle } from '../ui.tsx'
 import { formatDateDisplay, formatInstant } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import { ParentAttendance } from '../features/ParentAttendance.tsx'
+
+// A linked parent does not need the app: payment and attendance messages
+// arrive in the bot chat. Opening the app shows who they are linked to and,
+// one tap away, the read-only balance and attendance view.
+export function ParentHome() {
+  const [details, setDetails] = useState(false)
+  const children = useQuery({ queryKey: ['parent-children'], queryFn: () => api<{ data: Student[] }>('GET', '/parent/me') })
+  if (details) return <ParentView />
+  if (children.isPending) return <DetailSkeleton />
+  if (children.isError) return <Screen title="Ulandingiz"><ErrorState error={children.error} onRetry={() => void children.refetch()} /></Screen>
+  const kids = children.data?.data ?? []
+  return (
+    <Screen title="Ulandingiz" subtitle="Xabarlar Telegram'dagi bot chatiga keladi">
+      <Card className="space-y-4 p-5">
+        <div className="space-y-2.5">
+          {kids.map(kid => (
+            <div key={kid.id} className="flex items-center gap-3">
+              <Avatar name={kid.full_name} size={40} />
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{kid.full_name}</p>
+                <p className="truncate text-xs text-hint">{kid.group_name || 'Ota-ona sifatida ulangan'}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="text-sm text-hint">To‘lov eslatmalari va davomat xabarlari shu bot orqali keladi. Ilovani ochish shart emas.</p>
+        <Button variant="ghost" full onClick={() => { haptic('selection'); setDetails(true) }}>Hisob va davomatni ko‘rish</Button>
+      </Card>
+    </Screen>
+  )
+}
 
 // Read-only view for a linked parent or student. RLS scopes every query to the
 // caller's verified child relationships, so no coach context is sent.

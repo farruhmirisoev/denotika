@@ -1,14 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api.ts'
 import { Button, Card, Logo, RunLoader, Screen } from '../ui.tsx'
-import { openBotChat } from '../lib/telegram.ts'
+import { haptic, openBotChat, requestContact } from '../lib/telegram.ts'
 
-// Contact-share is the sole verification: the coach shares their own contact with
-// the bot (private-chat identity check). We poll link-status; once the webhook
-// records the phone the session becomes active and the app refreshes into it.
+type Step = 'idle' | 'waiting' | 'declined' | 'unsupported'
+
+// Contact-share is the sole verification. Telegram's own popup sends the
+// user's contact to the bot chat; the webhook checks it belongs to this
+// Telegram account, and we poll link-status until the session turns active.
+// Older clients without the popup fall back to sharing in the bot chat.
 export function Verify() {
   const queryClient = useQueryClient()
+  const [step, setStep] = useState<Step>('idle')
   const link = useQuery({
     queryKey: ['link-status'],
     refetchInterval: 3000,
@@ -20,16 +24,35 @@ export function Verify() {
     if (status === 'active') void queryClient.invalidateQueries({ queryKey: ['session'] })
   }, [status, queryClient])
 
+  async function share() {
+    haptic('light')
+    const shared = await requestContact()
+    if (shared === null) { setStep('unsupported'); return }
+    setStep(shared ? 'waiting' : 'declined')
+    if (shared) void link.refetch()
+  }
+
   return (
-    <Screen title="Telefon raqamingiz" subtitle="Hisobingizni tasdiqlash uchun botga telefon raqamingizni ulashing.">
+    <Screen title="Tasdiqlash" subtitle="Bir marta raqamingizni ulashing">
       <div className="flex justify-center py-3"><Logo size={88} animated label="Denotika" /></div>
       <Card>
         <div className="space-y-3">
-          <p className="text-sm opacity-70">
-            Bot chatiga o‘ting va “Telefon raqamni ulashish” tugmasini bosing. Raqam ulashilgach, ilova avtomatik ochiladi.
-          </p>
-          <Button full onClick={openBotChat}>Botni ochish</Button>
-          <div className="flex items-center gap-2 text-sm text-hint"><span className="text-accent"><RunLoader size={18} /></span> Raqam ulashilishi kutilmoqda…</div>
+          {step === 'unsupported' ? (
+            <>
+              <p className="text-sm text-hint">
+                Telegram ilovangiz bu oynani qo‘llamaydi. Bot chatiga o‘ting va “Telefon raqamni ulashish” tugmasini bosing — ilova o‘zi davom etadi.
+              </p>
+              <Button full onClick={openBotChat}>Botni ochish</Button>
+            </>
+          ) : step === 'waiting' ? (
+            <div role="status" className="flex items-center gap-2 text-sm text-hint"><span className="text-accent"><RunLoader size={18} /></span> Raqam tasdiqlanmoqda…</div>
+          ) : (
+            <>
+              <p className="text-sm text-hint">Parol kerak emas: Telegram raqamingiz shu hisobga bog‘lanadi.</p>
+              {step === 'declined' && <p role="alert" className="text-sm text-warning">Raqam ulashilmadi. Davom etish uchun qayta urinib ko‘ring.</p>}
+              <Button full onClick={() => void share()}>Raqamni ulashish</Button>
+            </>
+          )}
         </div>
       </Card>
     </Screen>

@@ -131,8 +131,9 @@ export class MockApi {
     return this.slots.filter(s => s.group_id === groupId).sort((a, b) => a.weekday - b.weekday || a.starts_at.localeCompare(b.starts_at))
   }
 
+  profile = { full_name: 'Sardor Karimov', city: 'Toshkent', sport: 'Kurash' }
   coach() {
-    return { id: COACH_ID, full_name: 'Sardor Karimov', city: 'Toshkent', sport: 'Kurash', timezone: 'Asia/Tashkent', monthly_price_minor: som(450_000) }
+    return { id: COACH_ID, ...this.profile, timezone: 'Asia/Tashkent', monthly_price_minor: som(450_000) }
   }
 
   balance(studentId: string): bigint {
@@ -209,7 +210,12 @@ export class MockApi {
       case 'POST /auth/session': return ok(this.session())
       case 'DELETE /auth/session': return ok({})
       case 'GET /auth/link-status': return ok({ status: this.linkStatus, phone: this.linkStatus === 'active' ? '+998900000000' : null })
-      case 'PATCH /profile': this.onboarded = true; return ok({ data: this.coach() })
+      case 'PATCH /profile': {
+        if (this.scenario === 'onboarding' && !this.onboarded) this.profile = { full_name: '', city: '', sport: '' }
+        this.onboarded = true
+        this.profile = { ...this.profile, ...(body as Partial<MockApi['profile']>) }
+        return ok({ data: this.coach() })
+      }
       case 'GET /profile': return ok({ data: { ...this.coach(), absence_notify: this.absenceNotify } })
       case 'PUT /profile/absence-notify': this.absenceNotify = body?.enabled === true; return ok({ ok: true })
       case 'GET /schedule': {
@@ -418,6 +424,8 @@ export class MockApi {
           HapticFeedback: { impactOccurred: rec('haptic.impact'), notificationOccurred: rec('haptic.notification'), selectionChanged: rec('haptic.selection') },
           onEvent: rec('onEvent'), offEvent: rec('offEvent'),
           openTelegramLink: rec('openTelegramLink'),
+          // Telegram's phone popup: answers with window.__contactAnswer (default: shared).
+          requestContact: (callback: (shared: boolean) => void) => { calls.push(['requestContact']); callback((window as unknown as { __contactAnswer?: boolean }).__contactAnswer ?? true) },
         } }
       })
     }

@@ -7,7 +7,7 @@ import { api, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Avatar, Card, Chip, DashboardSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, LogoTile, Progress, Screen, SectionTitle } from '../ui.tsx'
 import { formatSomCompact } from '../lib/money.ts'
-import { formatDateDisplay } from '../lib/format.ts'
+import { coachDetails, formatDateDisplay } from '../lib/format.ts'
 import { TodayCard } from '../features/TodayCard.tsx'
 
 // Intl has no reliable Uzbek month names in every WebView, so spell them out.
@@ -44,7 +44,7 @@ export function Dashboard() {
           <LogoTile size={44} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-bold">{coach?.full_name ?? 'Bosh sahifa'}</p>
-            {coach && <p className="truncate text-xs text-hint">{coach.sport} · {coach.city}</p>}
+            {coach && coachDetails(coach) && <p className="truncate text-xs text-hint">{coachDetails(coach)}</p>}
           </div>
           <Link
             to="/app/reminders"

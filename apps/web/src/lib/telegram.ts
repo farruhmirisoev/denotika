@@ -44,6 +44,7 @@ export type TelegramWebApp = {
   onEvent(event: 'themeChanged' | 'viewportChanged' | 'backButtonClicked', cb: () => void): void
   offEvent(event: 'themeChanged' | 'viewportChanged' | 'backButtonClicked', cb: () => void): void
   openTelegramLink(url: string): void
+  requestContact?(callback: (shared: boolean) => void): void
   setHeaderColor?(color: string): void
   setBackgroundColor?(color: string): void
   setBottomBarColor?(color: string): void
@@ -72,6 +73,21 @@ export const startParam = webapp?.initDataUnsafe?.start_param ?? ''
 export const botUsername = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?? ''
 export function openBotChat(): void {
   if (botUsername) webapp?.openTelegramLink(`https://t.me/${botUsername}`)
+}
+
+// Telegram's own "share your phone" popup (Bot API 6.9+). The contact is sent
+// to the bot chat as the user's message, so the webhook verifies it exactly as
+// a contact shared by hand. Resolves null when this client cannot ask.
+export function requestContact(): Promise<boolean | null> {
+  const app = webapp
+  if (!app?.requestContact || !app.isVersionAtLeast('6.9')) return Promise.resolve(null)
+  return new Promise(resolve => app.requestContact!(shared => resolve(shared)))
+}
+
+// The user's Telegram name, used only to pre-fill the sign-up field.
+export function telegramName(): string {
+  const user = webapp?.initDataUnsafe?.user
+  return [user?.first_name, user?.last_name].filter(Boolean).join(' ').trim()
 }
 
 // Open any t.me deep link (e.g. a parent invitation) inside Telegram.
