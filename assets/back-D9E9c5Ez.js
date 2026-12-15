@@ -1,0 +1,1 @@
+import{jt as e,kt as t}from"./index-fdSFBygi.js";function n(n){let r=e(),i=()=>{(window.history.state?.idx??0)>0?r(-1):r(n)};return t(i),i}export{n as t};
