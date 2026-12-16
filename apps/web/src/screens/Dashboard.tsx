@@ -67,7 +67,7 @@ export function Dashboard() {
               <Progress value={students ? paid / students : 0} />
               <div className="flex justify-between gap-2 text-xs text-hint">
                 <span><b className="text-text">{paid}</b> / {students} to‘lagan</span>
-                <span>Kutilgan: <b className="text-text">{formatSomCompact(data?.expected_minor ?? '0')}</b> so‘m</span>
+                <span>Bu oy qoldi: <b className="text-text">{formatSomCompact((BigInt(data?.expected_minor ?? '0') + BigInt(data?.debt_minor ?? '0')).toString())}</b> so‘m</span>
               </div>
             </div>
           </Card>

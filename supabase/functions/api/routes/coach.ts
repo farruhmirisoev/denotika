@@ -1,6 +1,6 @@
 import {
   collectionInput, groupInput, groupMembersInput, inviteInput, manualReminderInput, paymentInput,
-  collectionArchiveInput, planInput, profileInput, reminderRuleInput, reversalInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
+  collectionArchiveInput, planInput, refundInput, writeOffInput, profileInput, reminderRuleInput, reversalInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
 } from '@denotika/contracts'
 import { adminDb, dbError, rpc, type Db } from '../../_shared/database.ts'
 import { AVATAR_BUCKET, AVATAR_URL_TTL, avatarPath, readImage } from '../../_shared/avatar.ts'
@@ -301,9 +301,23 @@ export async function recordPayment(ctx: Ctx): Promise<Response> {
   const { db } = await authed(ctx)
   const result = await rpc<Row>(db, 'record_payment', {
     p_coach: coachId(ctx), p_key: idempotencyKey(ctx.request),
-    p_data: { method: data.method, allocations: data.allocations },
+    p_data: { method: data.method, allocations: data.allocations, ...(data.credit_minor ? { student_id: data.student_id, credit_minor: data.credit_minor } : {}) },
   })
   return json({ data: result }, ctx, 201)
+}
+export async function refundCredit(ctx: Ctx, id: string): Promise<Response> {
+  const data = refundInput.parse(await readJson(ctx.request))
+  const { db } = await authed(ctx)
+  return json({ data: await rpc<Row>(db, 'refund_credit', { p_coach: coachId(ctx), p_student: id, p_key: idempotencyKey(ctx.request), p_data: data }) }, ctx, 201)
+}
+export async function writeOffCharge(ctx: Ctx, id: string): Promise<Response> {
+  const data = writeOffInput.parse(await readJson(ctx.request))
+  const { db } = await authed(ctx)
+  return json({ data: await rpc<Row>(db, 'write_off_charge', { p_coach: coachId(ctx), p_charge: id, p_reason: data.reason }) }, ctx)
+}
+export async function payChargeFromCredit(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  return json({ data: await rpc<Row>(db, 'pay_charge_from_credit', { p_coach: coachId(ctx), p_charge: id }) }, ctx)
 }
 export async function reversePayment(ctx: Ctx, id: string): Promise<Response> {
   const data = reversalInput.parse(await readJson(ctx.request))

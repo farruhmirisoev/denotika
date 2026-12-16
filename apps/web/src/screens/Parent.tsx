@@ -93,6 +93,9 @@ export function ParentView() {
           <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(child.overdue_minor)}</p></div>
           <div className="rounded-xl bg-surface px-3 py-2.5">Keyingi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{child.next_due ? formatDateDisplay(child.next_due) : '—'}</p></div>
         </div>
+        {BigInt(child.credit_minor ?? '0') > 0n && (
+          <p className="rounded-xl bg-accent/8 px-3 py-2.5 text-xs text-hint">Oldindan to‘langan: <span className="num text-sm text-accent">{formatSom(child.credit_minor ?? '0')}</span> so‘m · keyingi oylar shundan to‘lanadi</p>
+        )}
       </Card>
 
       <ParentAttendance key={child.id} studentId={child.id} />

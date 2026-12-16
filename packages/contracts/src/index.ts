@@ -39,10 +39,17 @@ export const collectionInput = z.strictObject({
     z.strictObject({ type: z.literal('selected'), student_ids: z.array(uuid).min(1).max(500) }),
   ]),
 })
+/** Allocations pay chosen charges; credit_minor (with student_id) is extra kept on the student's balance. */
 export const paymentInput = z.strictObject({
   method: z.enum(['cash', 'card_transfer']),
-  allocations: z.array(z.strictObject({ charge_id: uuid, amount_minor: money })).min(1).max(100),
+  allocations: z.array(z.strictObject({ charge_id: uuid, amount_minor: money })).max(100),
+  student_id: uuid.optional(),
+  credit_minor: money.optional(),
 }).refine(value => new Set(value.allocations.map(item => item.charge_id)).size === value.allocations.length, 'Duplicate charge')
+  .refine(value => value.allocations.length > 0 || value.credit_minor, 'Empty payment')
+  .refine(value => !value.credit_minor || value.student_id, 'credit_minor needs student_id')
+export const refundInput = z.strictObject({ amount_minor: money, method: z.enum(['cash', 'card_transfer']) })
+export const writeOffInput = z.strictObject({ reason: z.string().trim().max(200).default('') })
 /** Sign-up needs a name only; every field is optional on later edits. */
 const profileText = z.string().trim().max(80)
 export const collectionArchiveInput = z.strictObject({ archived: z.boolean() })
@@ -68,9 +75,9 @@ export type ProfileInput = z.infer<typeof profileInput>
 export type PaymentInput = z.infer<typeof paymentInput>
 export type CollectionInput = z.infer<typeof collectionInput>
 export type Coach = { id: string; full_name: string; city: string; sport: string; timezone: string; monthly_price_minor: string; absence_notify?: boolean }
-export type Student = { id: string; coach_id: string; full_name: string; phone: string | null; parent_phone: string; parent_name: string; relationship: string; notes: string; archived_at: string | null; balance_minor: string; overdue_minor: string; next_due: string | null; group_name?: string; plan_name?: string; connection_status?: string; student_status?: string; telegram?: string | null; avatar_path?: string | null; avatar_url?: string | null; last_paid_at?: string | null; created_at?: string }
-export type Charge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; full_name?: string }
-export type Payment = { id: string; student_id: string; full_name: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; titles?: string | null; group_ids?: string[] }
+export type Student = { id: string; coach_id: string; full_name: string; phone: string | null; parent_phone: string; parent_name: string; relationship: string; notes: string; archived_at: string | null; balance_minor: string; overdue_minor: string; next_due: string | null; group_name?: string; plan_name?: string; connection_status?: string; student_status?: string; telegram?: string | null; avatar_path?: string | null; avatar_url?: string | null; last_paid_at?: string | null; created_at?: string; credit_minor?: string; monthly_minor?: string | null }
+export type Charge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' | 'refund'; full_name?: string; written_off_minor?: string }
+export type Payment = { id: string; student_id: string; full_name: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; titles?: string | null; group_ids?: string[]; credit_minor?: string }
 export type PaymentTotals = { total_minor: string; count: number; cash_minor: string; card_minor: string; reversed_count: number }
 export type Collection = { id: string; title: string; kind: string; due_date: string; amount_minor: string; total_minor: string; collected_minor: string; student_count: number; paid_count: number; archived_at?: string | null }
 export type Reminder = { id: string; student_id: string; student_name: string; purpose?: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }

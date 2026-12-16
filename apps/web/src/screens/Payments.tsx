@@ -193,7 +193,7 @@ export function Payments() {
                     <Avatar name={payment.full_name} size={38} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{payment.full_name}</p>
-                      <p className="truncate text-xs text-hint">{payment.titles || METHOD_LABEL[payment.method]}</p>
+                      <p className="truncate text-xs text-hint">{payment.titles || (BigInt(payment.credit_minor ?? '0') > 0n ? 'Oldindan · balansga' : METHOD_LABEL[payment.method])}</p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className={`num text-[0.95rem] ${payment.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(payment.amount_minor)}</p>

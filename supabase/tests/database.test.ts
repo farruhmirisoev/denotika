@@ -326,3 +326,80 @@ describe('archiving collections', () => {
     await db.query('delete from public.reminder_rules where id=$1', [rule])
   })
 })
+describe('student balance (prepaid credit)', () => {
+  it('keeps overpayment as credit, pays months from it, refunds, writes off and survives reversal', async () => {
+    await db.exec('reset role')
+    const S = '30000000-0000-4000-8000-000000000082'
+    const session = '50000000-0000-4000-8000-000000000082'
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values($1,$2,'s82','s82',now()+interval '1 hour',true)", [session, ids.user])
+    await db.query("insert into public.students(id,coach_id,full_name,parent_phone) values($1,$2,'Credit','+998903333333')", [S, ids.coach])
+    const plan = (await scalar("insert into public.membership_plans(coach_id,name,amount_minor) values($1,'Oylik',100000) returning id", [ids.coach]))!.id
+    const actor = () => asActor(ids.user, session)
+    const summary = async () => { await db.exec('reset role'); return (await scalar('select balance_minor,credit_minor,monthly_minor from public.student_summaries where id=$1', [S]))! }
+    const bal = async (id: string) => { await db.exec('reset role'); return (await scalar('select balance_minor from public.charge_balances where id=$1', [id]))!.balance_minor }
+    const pay = async (key: string, data: object) => { await actor(); return (await scalar('select public.record_payment($1,$2,$3::jsonb) as r', [ids.coach, key, data]))!.r as { id: string; amount_minor: string; credit_minor: string } }
+
+    await actor()
+    await scalar("select public.start_subscription($1,$2::jsonb)", [ids.coach, { student_id: S, plan_id: plan, amount_minor: '100000', starts_on: new Date().toISOString().slice(0, 10) }])
+    expect(await summary()).toMatchObject({ balance_minor: '100000', credit_minor: '0', monthly_minor: '100000' })
+
+    // Nothing to pay and no credit is not a payment; credit needs this coach's student.
+    await actor()
+    await expect(db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'credit-key-0000', { method: 'cash', allocations: [] }])).rejects.toThrow('INVALID_PAYMENT')
+    await expect(db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'credit-key-0009', { method: 'cash', allocations: [], student_id: ids.otherStudent, credit_minor: '1' }])).rejects.toThrow('NOT_FOUND')
+
+    // 3.5 months up front: the open month is paid at once, the rest stays.
+    const big = await pay('credit-key-0001', { method: 'cash', allocations: [], student_id: S, credit_minor: '350000' })
+    expect(big.amount_minor).toBe('350000')
+    expect(await summary()).toMatchObject({ balance_minor: '0', credit_minor: '250000' })
+
+    // Next month's charge appears 7 days ahead and is paid from credit straight away.
+    await db.exec('reset role')
+    await db.query("update public.subscriptions set starts_on=(current_date-interval '1 month'+interval '3 days')::date where student_id=$1", [S])
+    await db.query('select private.generate_subscription_charges()')
+    const month2 = (await scalar('select id from public.charges where student_id=$1 and period=1', [S]))!.id as string
+    expect(await bal(month2)).toBe('0')
+    expect(await summary()).toMatchObject({ balance_minor: '0', credit_minor: '150000' })
+
+    // One-off collections are not paid automatically, only on request.
+    const col = (await scalar("insert into public.charges(coach_id,student_id,kind,title,amount_minor,due_date) values($1,$2,'collection','Turnir',50000,current_date) returning id", [ids.coach, S]))!.id as string
+    await db.query('select private.apply_credit($1,$2)', [ids.coach, S])
+    expect(await bal(col)).toBe('50000')
+    await actor()
+    expect((await scalar('select public.pay_charge_from_credit($1,$2) as r', [ids.coach, col]))!.r).toMatchObject({ balance_minor: '0', paid_minor: '50000' })
+    expect(await summary()).toMatchObject({ balance_minor: '0', credit_minor: '100000' })
+
+    // Refund: never more than the credit; a refund charge is paid from credit at once.
+    await actor()
+    await expect(db.query('select public.refund_credit($1,$2,$3,$4::jsonb)', [ids.coach, S, 'refund-key-0001', { amount_minor: '100001', method: 'cash' }])).rejects.toThrow('INSUFFICIENT_CREDIT')
+    const refund = (await scalar('select public.refund_credit($1,$2,$3,$4::jsonb) as r', [ids.coach, S, 'refund-key-0002', { amount_minor: '60000', method: 'cash' }]))!.r as { id: string; balance_minor: string; kind: string }
+    expect(refund).toMatchObject({ kind: 'refund', balance_minor: '0' })
+    expect(await summary()).toMatchObject({ balance_minor: '0', credit_minor: '40000' })
+
+    // Write-off forgives what is left, once.
+    await db.exec('reset role')
+    const fee = (await scalar("insert into public.charges(coach_id,student_id,kind,title,amount_minor,due_date) values($1,$2,'collection','Forma',30000,current_date-2) returning id", [ids.coach, S]))!.id as string
+    await actor()
+    await expect(db.query('select public.write_off_charge($1,$2,$3)', [ids.otherCoach, fee, 'x'])).rejects.toThrow('FORBIDDEN')
+    expect((await scalar('select public.write_off_charge($1,$2,$3) as r', [ids.coach, fee, 'Kechirildi']))!.r).toMatchObject({ balance_minor: '0', written_off_minor: '30000' })
+    await expect(db.query('select public.write_off_charge($1,$2,$3)', [ids.coach, fee, 'x'])).rejects.toThrow('NOTHING_TO_WRITE_OFF')
+    expect(await summary()).toMatchObject({ balance_minor: '0' })
+
+    // Reversing the prepayment reopens everything it paid, including the refund.
+    await actor()
+    await scalar('select public.reverse_payment($1,$2,$3,$4)', [ids.coach, big.id, 'reverse-credit-01', 'Xato'])
+    expect(await summary()).toMatchObject({ balance_minor: String(100000 + 100000 + 50000 + 60000), credit_minor: '0' })
+    expect(await bal(refund.id)).toBe('60000')
+
+    // New credit covers months and the refund first; the collection waits.
+    const again = await pay('credit-key-0002', { method: 'card_transfer', allocations: [], student_id: S, credit_minor: '400000' })
+    expect(await bal(col)).toBe('50000')
+    expect(await summary()).toMatchObject({ balance_minor: '50000', credit_minor: '140000' })
+    await db.exec('reset role')
+    expect((await scalar('select credit_minor,titles from public.payment_summaries where id=$1', [again.id]))).toMatchObject({ credit_minor: '140000', titles: 'Oylik, Oylik' })
+
+    // Explicit allocations plus extra: the extra lands on the balance.
+    await pay('credit-key-0003', { method: 'cash', allocations: [{ charge_id: col, amount_minor: '50000' }], student_id: S, credit_minor: '10000' })
+    expect(await summary()).toMatchObject({ balance_minor: '0', credit_minor: '150000' })
+  })
+})

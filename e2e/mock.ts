@@ -20,7 +20,7 @@ const PLAN_ID = uuid(21)
 const COLLECTION_ID = uuid(401)
 
 type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null }
-type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; collection_id?: string }
+type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' | 'refund'; collection_id?: string; written_off_minor?: string }
 type MRule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
 type MSlot = { id: string; group_id: string; weekday: number; starts_at: string; ends_at: string }
 type MLesson = { id: string; schedule_id: string | null; original_date: string | null; group_id: string; date: string; starts_at: string; ends_at: string; cancelled: boolean; cancel_reason: string | null }
@@ -36,7 +36,7 @@ export function localISO(offsetDays = 0): string {
 const isoDow = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() || 7
 const plusDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 
-type MPayment = { id: string; student_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; allocations: { charge_id: string; amount_minor: string }[] }
+type MPayment = { id: string; student_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; allocations: { charge_id: string; amount_minor: string }[]; credit_minor?: string }
 
 export class MockApi {
   readonly requests: Recorded[] = []
@@ -136,6 +136,16 @@ export class MockApi {
     return { id: COACH_ID, ...this.profile, timezone: 'Asia/Tashkent', monthly_price_minor: som(450_000) }
   }
 
+  credit: Record<string, bigint> = {}
+  /** Mirrors private.apply_credit: credit pays monthly charges, oldest first. */
+  applyCredit(studentId: string) {
+    for (const c of this.charges.filter(c => c.student_id === studentId && c.kind === 'subscription' && c.balance_minor !== '0').sort((a, b) => a.due_date.localeCompare(b.due_date))) {
+      const part = [this.credit[studentId] ?? 0n, BigInt(c.balance_minor)].reduce((a, b) => a < b ? a : b)
+      c.balance_minor = (BigInt(c.balance_minor) - part).toString()
+      this.credit[studentId] = (this.credit[studentId] ?? 0n) - part
+    }
+  }
+
   balance(studentId: string): bigint {
     return this.charges.filter(c => c.student_id === studentId).reduce((sum, c) => sum + BigInt(c.balance_minor), 0n)
   }
@@ -149,13 +159,14 @@ export class MockApi {
       next_due: '2027-01-08', group_name: s.group, plan_name: 'Oylik', connection_status: s.linked ? 'linked' : 'pending',
       student_status: 'unlinked', avatar_path: s.avatar ?? null, avatar_url: s.avatar ? `data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7` : null,
       last_paid_at: this.payments.find(p => p.student_id === s.id && !p.reversed_at)?.received_at ?? null,
+      credit_minor: (this.credit[s.id] ?? 0n).toString(), monthly_minor: som(450_000),
     }
   }
 
   paymentDto(p: MPayment) {
     const student = this.students.find(s => s.id === p.student_id)
     const titles = p.allocations.map(a => this.charges.find(c => c.id === a.charge_id)?.title).filter(Boolean).join(', ')
-    return { id: p.id, student_id: p.student_id, full_name: student?.full_name ?? '', amount_minor: p.amount_minor, method: p.method, received_at: p.received_at, reversed_at: p.reversed_at, reversal_reason: p.reversal_reason ?? null, titles, group_ids: student?.group_id ? [student.group_id] : [] }
+    return { id: p.id, student_id: p.student_id, full_name: student?.full_name ?? '', amount_minor: p.amount_minor, method: p.method, received_at: p.received_at, reversed_at: p.reversed_at, reversal_reason: p.reversal_reason ?? null, titles, group_ids: student?.group_id ? [student.group_id] : [], credit_minor: p.credit_minor ?? '0' }
   }
 
   /** Same filters as GET /payments and /payments/totals on the real API. */
@@ -271,7 +282,8 @@ export class MockApi {
       }
       case 'POST /payments': {
         const allocations = (body?.allocations ?? []) as { charge_id: string; amount_minor: string }[]
-        if (allocations.length === 0) return fail(422, 'EMPTY_ALLOCATIONS', 'no allocations')
+        const extra = body?.credit_minor ? BigInt(String(body.credit_minor)) : 0n
+        if (allocations.length === 0 && !extra) return fail(422, 'INVALID_PAYMENT', 'empty payment')
         for (const a of allocations) {
           const charge = this.charges.find(c => c.id === a.charge_id)
           if (!charge) return fail(404, 'NOT_FOUND', 'charge')
@@ -281,9 +293,10 @@ export class MockApi {
           const charge = this.charges.find(c => c.id === a.charge_id)!
           charge.balance_minor = (BigInt(charge.balance_minor) - BigInt(a.amount_minor)).toString()
         }
-        const first = this.charges.find(c => c.id === allocations[0].charge_id)!
-        const total = allocations.reduce((sum, a) => sum + BigInt(a.amount_minor), 0n)
-        const payment: MPayment = { id: uuid(++this.seq), student_id: first.student_id, amount_minor: total.toString(), method: body?.method as MPayment['method'], received_at: '2026-12-11T10:00:00Z', reversed_at: null, allocations }
+        const studentId = allocations.length ? this.charges.find(c => c.id === allocations[0].charge_id)!.student_id : String(body?.student_id)
+        const total = allocations.reduce((sum, a) => sum + BigInt(a.amount_minor), 0n) + extra
+        if (extra) { this.credit[studentId] = (this.credit[studentId] ?? 0n) + extra; this.applyCredit(studentId) }
+        const payment: MPayment = { id: uuid(++this.seq), student_id: studentId, amount_minor: total.toString(), method: body?.method as MPayment['method'], received_at: '2026-12-11T10:00:00Z', reversed_at: null, allocations, credit_minor: (this.credit[studentId] ?? 0n).toString() }
         this.payments.unshift(payment)
         return ok({ data: this.paymentDto(payment) }, 201)
       }
@@ -387,6 +400,26 @@ export class MockApi {
       if (!rule) return fail(404, 'NOT_FOUND', 'NOT_FOUND')
       if (method === 'PATCH') { Object.assign(rule, body); return ok({ ok: true }) }
       if (method === 'DELETE') { this.rules = this.rules.filter(r => r !== rule); return ok({ ok: true }) }
+    }
+    if (method === 'POST' && (m = path.match(/^\/students\/([^/]+)\/refunds$/))) {
+      const amount = BigInt(String(body?.amount_minor))
+      if (amount > (this.credit[m[1]] ?? 0n)) return fail(409, 'INSUFFICIENT_CREDIT', 'credit')
+      this.credit[m[1]] = (this.credit[m[1]] ?? 0n) - amount
+      const refund: MCharge = { id: uuid(++this.seq), student_id: m[1], title: 'Pul qaytarildi · naqd', amount_minor: amount.toString(), balance_minor: '0', due_date: '2026-12-16', kind: 'refund' }
+      this.charges.push(refund)
+      return ok({ data: refund }, 201)
+    }
+    if (method === 'POST' && (m = path.match(/^\/charges\/([^/]+)\/(write-off|pay-from-credit)$/))) {
+      const charge = this.charges.find(c => c.id === m![1])
+      if (!charge) return fail(404, 'NOT_FOUND', 'charge')
+      if (m[2] === 'write-off') { charge.written_off_minor = charge.balance_minor; charge.balance_minor = '0' }
+      else {
+        const have = this.credit[charge.student_id] ?? 0n
+        const part = have < BigInt(charge.balance_minor) ? have : BigInt(charge.balance_minor)
+        if (!part) return fail(409, 'NO_CREDIT', 'no credit')
+        charge.balance_minor = (BigInt(charge.balance_minor) - part).toString(); this.credit[charge.student_id] = have - part
+      }
+      return ok({ data: this.chargeDto(charge) })
     }
     if (method === 'POST' && (m = path.match(/^\/payments\/([^/]+)\/reversal$/))) {
       const payment = this.payments.find(p => p.id === m![1])

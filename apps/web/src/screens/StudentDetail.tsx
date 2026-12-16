@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import type { AttendanceSummary, Charge, Payment, Reminder, Student } from '@denotika/contracts'
 import { parseSom, phone as phoneSchema, studentPatchInput, validateAllocations } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
-import { Camera, Check, ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, Send, Wallet } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, PiggyBank, Send, Wallet } from 'lucide-react'
 import { api, apiPage, apiUpload, fetchAll, idemKey } from '../lib/api.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { prepareAvatar } from '../lib/image.ts'
@@ -115,7 +115,13 @@ export function StudentDetail() {
   const [photoOpen, setPhotoOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('payments')
-  const [receipt, setReceipt] = useState<{ amount: string; method: 'cash' | 'card_transfer' } | null>(null)
+  const [receipt, setReceipt] = useState<{ amount: string; credit: string; method: 'cash' | 'card_transfer' } | null>(null)
+  const [prepay, setPrepay] = useState('')
+  const [refundOpen, setRefundOpen] = useState(false)
+  const [refundAmount, setRefundAmount] = useState('')
+  const [refundMethod, setRefundMethod] = useState<'cash' | 'card_transfer'>('cash')
+  const [chargeAction, setChargeAction] = useState<Charge | null>(null)
+  const [writeOff, setWriteOff] = useState<Charge | null>(null)
   const [reversing, setReversing] = useState<Payment | null>(null)
   const [month, setMonth] = useState(currentMonth)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -155,17 +161,39 @@ export function StudentDetail() {
       const allocations = openCharges
         .filter(c => (amounts[c.id] ?? '').trim() !== '')
         .map(c => ({ chargeId: c.id, amount_minor: parseSom(amounts[c.id].trim()) }))
-      validateAllocations(allocations.map(a => ({ chargeId: a.chargeId, amount: a.amount_minor })), balances)
-      const total = allocations.reduce((sum, a) => sum + BigInt(a.amount_minor), 0n).toString()
-      return api('POST', '/payments', { method, allocations: allocations.map(a => ({ charge_id: a.chargeId, amount_minor: a.amount_minor })) }, idemKey())
-        .then(() => total)
+      const credit = prepay.trim() ? parseSom(prepay.trim()) : ''
+      if (!allocations.length && !credit) throw new Error('Summani kiriting.')
+      if (allocations.length) validateAllocations(allocations.map(a => ({ chargeId: a.chargeId, amount: a.amount_minor })), balances)
+      const total = (allocations.reduce((sum, a) => sum + BigInt(a.amount_minor), 0n) + BigInt(credit || '0')).toString()
+      return api('POST', '/payments', {
+        method,
+        allocations: allocations.map(a => ({ charge_id: a.chargeId, amount_minor: a.amount_minor })),
+        ...(credit ? { student_id: id, credit_minor: credit } : {}),
+      }, idemKey())
+        .then(() => ({ total, credit }))
     },
-    onSuccess: total => {
-      haptic('success'); setAmounts({}); setError('')
-      setReceipt({ amount: total, method })
+    onSuccess: ({ total, credit }) => {
+      haptic('success'); setAmounts({}); setPrepay(''); setError('')
+      setReceipt({ amount: total, credit, method })
       invalidateMoney(queryClient, coachId)
     },
     onError: e => { setError(errorMessage(e)); haptic('error') },
+  })
+
+  const refund = useMutation({
+    mutationFn: () => api('POST', `/students/${id}/refunds`, { amount_minor: parseSom(refundAmount.trim()), method: refundMethod }, idemKey()),
+    onSuccess: () => { haptic('success'); setRefundOpen(false); invalidateMoney(queryClient, coachId) },
+    onError: () => haptic('error'),
+  })
+  const payFromCredit = useMutation({
+    mutationFn: (chargeId: string) => api('POST', `/charges/${chargeId}/pay-from-credit`, {}),
+    onSuccess: () => { haptic('success'); setChargeAction(null); invalidateMoney(queryClient, coachId) },
+    onError: () => haptic('error'),
+  })
+  const writeOffCharge = useMutation({
+    mutationFn: (chargeId: string) => api('POST', `/charges/${chargeId}/write-off`, { reason: 'Kechirildi' }),
+    onSuccess: () => { haptic('success'); setWriteOff(null); invalidateMoney(queryClient, coachId) },
+    onError: () => haptic('error'),
   })
 
   const createInvite = useMutation({
@@ -216,7 +244,11 @@ export function StudentDetail() {
   const balance = BigInt(data.balance_minor ?? '0')
   const overdue = BigInt(data.overdue_minor ?? '0')
   const today = todayISO()
-  const closePay = () => { setPayOpen(false); setReceipt(null); setError('') }
+  const closePay = () => { setPayOpen(false); setReceipt(null); setError(''); setPrepay('') }
+  const credit = BigInt(data.credit_minor ?? '0')
+  const monthly = data.monthly_minor ? BigInt(data.monthly_minor) : 0n
+  // Whole months the credit covers; shown only when there is a monthly plan.
+  const creditMonths = monthly > 0n ? credit / monthly : 0n
   const parentLinked = data.connection_status === 'linked'
   const studentLinked = data.student_status === 'linked'
   const telegramUrl = data.telegram ? `https://t.me/${data.telegram}` : ''
@@ -258,8 +290,20 @@ export function StudentDetail() {
                 <span className="text-sm font-semibold text-text">{thisMonth.data.data.present + thisMonth.data.data.late} / {thisMonth.data.data.marked} dars · {thisMonth.data.data.rate}%</span>
               </div>
             )}
-            <Button full disabled={openCharges.length === 0} onClick={() => { setReceipt(null); setError(''); setPayOpen(true) }}>
-              <Wallet size={18} aria-hidden="true" />{openCharges.length === 0 ? 'Ochiq hisob yo‘q' : 'To‘lov olish'}
+            {credit > 0n && (
+              <div className="rounded-xl border border-accent/25 bg-accent/8 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs text-hint"><PiggyBank size={15} className="text-accent" aria-hidden="true" />Balans (oldindan)</span>
+                  <button type="button" className="press text-xs font-semibold text-accent underline underline-offset-2" onClick={() => { haptic('light'); refund.reset(); setRefundAmount(somInputValue(data.credit_minor ?? '0')); setRefundMethod('cash'); setRefundOpen(true) }}>Qaytarish</button>
+                </div>
+                <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                  <span className="num text-lg text-accent">+{formatSom(data.credit_minor ?? '0')} <span className="text-xs font-semibold text-hint">so‘m</span></span>
+                  {creditMonths > 0n && <span className="text-xs text-hint">{String(creditMonths)} oyga yetadi</span>}
+                </p>
+              </div>
+            )}
+            <Button full onClick={() => { setReceipt(null); setError(''); setPayOpen(true) }}>
+              <Wallet size={18} aria-hidden="true" />{openCharges.length === 0 ? 'Oldindan to‘lov olish' : 'To‘lov olish'}
             </Button>
           </Card>
 
@@ -312,6 +356,7 @@ export function StudentDetail() {
                     <div className="min-w-0">
                       <span className={`num text-[0.95rem] ${payment.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(payment.amount_minor)}</span>
                       <p className="truncate text-xs text-hint">{payment.method === 'cash' ? 'Naqd' : 'Karta'} · {formatInstant(payment.received_at, true)}{payment.titles ? ` · ${payment.titles}` : ''}</p>
+                      {!payment.reversed_at && BigInt(payment.credit_minor ?? '0') > 0n && <p className="truncate text-xs text-accent">{formatSom(payment.credit_minor ?? '0')} so‘m balansda</p>}
                       {payment.reversal_reason && <p className="truncate text-xs text-danger">Sabab: {payment.reversal_reason}</p>}
                     </div>
                     {payment.reversed_at ? <Chip tone="danger">Bekor qilingan</Chip>
@@ -328,15 +373,21 @@ export function StudentDetail() {
                   const left = BigInt(charge.balance_minor)
                   const paid = left <= 0n
                   const late = !paid && charge.due_date < today
-                  return (
-                    <Card key={charge.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                  const forgiven = BigInt(charge.written_off_minor ?? '0') > 0n
+                  const isRefund = charge.kind === 'refund'
+                  const body = (
+                    <Card className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">{charge.title}</p>
-                        <p className="text-xs text-hint">Muddat: {formatDateDisplay(charge.due_date)} · {formatSom(charge.amount_minor)} so‘m</p>
+                        <p className="text-xs text-hint">{isRefund ? formatDateDisplay(charge.due_date) : `Muddat: ${formatDateDisplay(charge.due_date)}`} · {formatSom(charge.amount_minor)} so‘m</p>
                       </div>
-                      {paid ? <Chip tone="success">To‘langan</Chip>
+                      {isRefund && paid ? <Chip>Qaytarildi</Chip>
+                        : paid ? (forgiven ? <Chip>Kechirildi</Chip> : <Chip tone="success">To‘langan</Chip>)
                         : <span className={`num shrink-0 text-sm ${late ? 'text-danger' : 'text-text'}`}>−{formatSom(charge.balance_minor)}</span>}
                     </Card>
+                  )
+                  return paid || isRefund ? <div key={charge.id}>{body}</div> : (
+                    <button key={charge.id} type="button" aria-label={`${charge.title}: amallar`} className="press block w-full text-left" onClick={() => { haptic('light'); payFromCredit.reset(); setChargeAction(charge) }}>{body}</button>
                   )
                 })}
               </div>
@@ -408,10 +459,12 @@ export function StudentDetail() {
             </span>
             <p className="num text-3xl">{formatSom(receipt.amount)} <span className="text-base text-hint">so‘m</span></p>
             <p className="text-sm text-hint">{receipt.method === 'cash' ? 'Naqd' : 'Karta o‘tkazmasi'} · {data.full_name}</p>
+            {receipt.credit && <p className="text-sm text-accent">Shundan {formatSom(receipt.credit)} so‘m balansga</p>}
             <Button full variant="ghost" onClick={closePay}>Yopish</Button>
           </div>
         ) : (
           <div className="space-y-4">
+            {openCharges.length > 0 && <Eyebrow className="block">Qarzlar</Eyebrow>}
             {openCharges.map(charge => (
               <Field key={charge.id} label={`${charge.title} · ${formatDateDisplay(charge.due_date)}`} hint={`Qoldiq: ${formatSom(charge.balance_minor)} so‘m`}>
                 <div className="flex gap-2">
@@ -431,6 +484,18 @@ export function StudentDetail() {
                 </div>
               </Field>
             ))}
+            <Field label="Oldindan (balansga)" hint={monthly > 0n ? 'Keyingi oylar shu puldan avtomatik to‘lanadi.' : 'Pul balansda turadi; qarzlarni undan yopishingiz mumkin.'}>
+              <Input inputMode="decimal" placeholder="0" value={prepay} onChange={e => setPrepay(e.target.value)} />
+            </Field>
+            {monthly > 0n && (
+              <div className="-mt-2 flex flex-wrap gap-2">
+                {[1n, 3n, 6n].map(n => (
+                  <button key={String(n)} type="button" onClick={() => { haptic('selection'); setPrepay(somInputValue(String(monthly * n))) }} className="press rounded-full border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold">
+                    {n} oy · {formatSom(String(monthly * n))}
+                  </button>
+                ))}
+              </div>
+            )}
             <Segmented
               label="To‘lov usuli"
               value={method}
@@ -484,6 +549,48 @@ export function StudentDetail() {
       />
 
       <ReverseSheet payment={reversing} onClose={() => setReversing(null)} />
+
+      <ConfirmSheet
+        open={refundOpen}
+        onClose={() => setRefundOpen(false)}
+        title="Pulni qaytarish"
+        body={`Balansda ${formatSom(data.credit_minor ?? '0')} so‘m bor. Qaytarilgan pul balansdan ayriladi va hisoblar tarixida qoladi.`}
+        confirmLabel="Qaytarish"
+        loading={refund.isPending}
+        disabled={!refundAmount.trim()}
+        error={refund.error}
+        onConfirm={() => refund.mutate()}
+      >
+        <Field label="Summa"><Input inputMode="decimal" value={refundAmount} onChange={e => setRefundAmount(e.target.value)} /></Field>
+        <Segmented label="Qanday" value={refundMethod} onChange={setRefundMethod} options={[{ value: 'cash', label: 'Naqd' }, { value: 'card_transfer', label: 'Karta' }]} />
+      </ConfirmSheet>
+
+      <Sheet open={!!chargeAction} onClose={() => setChargeAction(null)} title={chargeAction?.title ?? ''}>
+        {chargeAction && (
+          <div className="space-y-3">
+            <p className="text-sm text-hint">Qoldiq: <span className="num text-text">{formatSom(chargeAction.balance_minor)}</span> so‘m · muddat {formatDateDisplay(chargeAction.due_date)}</p>
+            {credit > 0n && <p className="text-sm text-hint">Balansdan <span className="num text-accent">{formatSom(String(credit < BigInt(chargeAction.balance_minor) ? credit : BigInt(chargeAction.balance_minor)))}</span> so‘m yechiladi.</p>}
+            {credit > 0n && (
+              <Button full loading={payFromCredit.isPending} onClick={() => payFromCredit.mutate(chargeAction.id)}>
+                <PiggyBank size={18} aria-hidden="true" />Balansdan to‘lash
+              </Button>
+            )}
+            {payFromCredit.isError && <ErrorState error={payFromCredit.error} />}
+            <Button full variant="ghost" onClick={() => { writeOffCharge.reset(); setWriteOff(chargeAction); setChargeAction(null) }}>Qarzni kechirish</Button>
+          </div>
+        )}
+      </Sheet>
+
+      <ConfirmSheet
+        open={!!writeOff}
+        onClose={() => setWriteOff(null)}
+        title="Qarzni kechirasizmi?"
+        body={writeOff ? `${writeOff.title}: ${formatSom(writeOff.balance_minor)} so‘m qarzdan olib tashlanadi va eslatmalar to‘xtaydi. Buni qaytarib bo‘lmaydi.` : undefined}
+        confirmLabel="Kechirish"
+        loading={writeOffCharge.isPending}
+        error={writeOffCharge.error}
+        onConfirm={() => writeOff && writeOffCharge.mutate(writeOff.id)}
+      />
 
       <Sheet open={!!invite} onClose={() => setInvite(null)} title="Ulash havolasi">
         <p className="text-sm text-hint">
