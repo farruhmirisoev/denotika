@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import type { AttendanceSummary, Charge, Payment, Reminder, Student } from '@denotika/contracts'
 import { parseSom, phone as phoneSchema, studentPatchInput, validateAllocations } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
-import { Camera, Check, ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, PiggyBank, Send, Wallet } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, PiggyBank, Send, Undo2, Wallet } from 'lucide-react'
 import { api, apiPage, apiUpload, fetchAll, idemKey } from '../lib/api.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { prepareAvatar } from '../lib/image.ts'
@@ -360,7 +360,13 @@ export function StudentDetail() {
                       {payment.reversal_reason && <p className="truncate text-xs text-danger">Sabab: {payment.reversal_reason}</p>}
                     </div>
                     {payment.reversed_at ? <PaymentStatus reversed />
-                      : <Button variant="ghost" onClick={() => setReversing(payment)}>Bekor qilish</Button>}
+                      : (
+                        // Same undo glyph as the cancelled state, neutral until used.
+                        <button type="button" aria-label="Bekor qilish" title="Bekor qilish" onClick={() => { haptic('light'); setReversing(payment) }}
+                          className="press flex h-9 w-9 flex-none items-center justify-center rounded-full border border-border-strong bg-surface text-hint">
+                          <Undo2 size={17} strokeWidth={2.4} aria-hidden="true" />
+                        </button>
+                      )}
                   </Card>
                 ))}
                 <LoadMore hasMore={payments.hasNextPage} loading={payments.isFetchingNextPage} onClick={() => void payments.fetchNextPage()} />
