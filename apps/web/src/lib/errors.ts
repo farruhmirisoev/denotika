@@ -27,6 +27,8 @@ const MESSAGES: Record<string, string> = {
   OVERPAYMENT: 'Summa qarzdan oshib ketdi.',
   INSUFFICIENT_CREDIT: 'Balansda bunchalik pul yo‘q.',
   NO_CREDIT: 'Balansda pul yo‘q.',
+  INVALID_STATE: 'Holat allaqachon o‘zgargan. Sahifani yangilang.',
+  INVALID_DATE: 'Sana noto‘g‘ri: kelgan sanadan oldin yoki juda uzoqda.',
   NOTHING_TO_WRITE_OFF: 'Bu hisob allaqachon yopilgan.',
   INVALID_IMAGE: 'Bu fayl rasm emas. JPG yoki PNG rasm tanlang.',
   IMAGE_TOO_LARGE: 'Rasm juda katta. Boshqa rasm tanlang.',

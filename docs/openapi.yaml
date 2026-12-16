@@ -145,6 +145,16 @@ paths:
     delete: { summary: Remove the student photo }
   /students/{id}/refunds:
     post: { summary: 'Give credit back to the parent { amount_minor, method } (Idempotency-Key); never more than the credit' }
+  /students/{id}/history:
+    get: { summary: 'Status changes, oldest first: { status: active|paused|stopped, on_date, reason }' }
+  /students/{id}/pause:
+    post: { summary: 'Pause from { on, reason? }: months due during the pause are not billed; already charged ones are released (money back to the balance)' }
+  /students/{id}/resume:
+    post: { summary: 'Resume on { on }' }
+  /students/{id}/stop:
+    post: { summary: 'Stop training on { on, reason? }: ends the plan, releases months after that day; replaces archive' }
+  /students/{id}/restart:
+    post: { summary: 'Back after a stop on { on }: the last plan restarts from the first due date on or after that day' }
   /students/{id}/archive:
     post: { summary: Archive the student and stop their subscription; history is kept }
   /charges:

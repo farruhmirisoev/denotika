@@ -1,6 +1,6 @@
 import {
   collectionInput, groupInput, groupMembersInput, inviteInput, manualReminderInput, paymentInput,
-  collectionArchiveInput, planInput, refundInput, writeOffInput, profileInput, reminderRuleInput, reversalInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
+  collectionArchiveInput, planInput, refundInput, writeOffInput, profileInput, reminderRuleInput, reversalInput, statusChangeInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
 } from '@denotika/contracts'
 import { adminDb, dbError, rpc, type Db } from '../../_shared/database.ts'
 import { AVATAR_BUCKET, AVATAR_URL_TTL, avatarPath, readImage } from '../../_shared/avatar.ts'
@@ -122,6 +122,23 @@ export async function patchStudent(ctx: Ctx, id: string): Promise<Response> {
   if (error) dbError(error)
   if (!data) throw new ApiError('NOT_FOUND', 404)
   return json({ data }, ctx)
+}
+/** pause / resume / stop / restart: one shape, one RPC each. */
+const STATUS_RPC = { pause: 'pause_student', resume: 'resume_student', stop: 'stop_student', restart: 'restart_student' } as const
+export async function changeStudentStatus(ctx: Ctx, id: string, action: keyof typeof STATUS_RPC): Promise<Response> {
+  const data = statusChangeInput.parse(await readJson(ctx.request))
+  const { db } = await authed(ctx)
+  const args: Record<string, unknown> = { p_coach: coachId(ctx), p_student: id }
+  if (action === 'pause') { args.p_from = data.on; args.p_reason = data.reason }
+  else if (action === 'stop') { args.p_on = data.on; args.p_reason = data.reason }
+  else args.p_on = data.on
+  return json({ data: await rpc<Row>(db, STATUS_RPC[action], args) }, ctx)
+}
+export async function studentHistory(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  const { data, error } = await db.from('student_status_events').select('id,status,on_date,reason,created_at').eq('coach_id', coachId(ctx)).eq('student_id', id).order('on_date', { ascending: true }).order('created_at', { ascending: true }).limit(200)
+  if (error) dbError(error)
+  return json({ data: data ?? [] }, ctx)
 }
 async function ownedStudent(db: Db, coach: string, id: string): Promise<{ avatar_path: string | null }> {
   const { data, error } = await db.from('students').select('avatar_path').eq('coach_id', coach).eq('id', id).maybeSingle()

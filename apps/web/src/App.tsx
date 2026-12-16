@@ -14,6 +14,7 @@ const Verify = lazy(() => import('./screens/Verify.tsx').then(m => ({ default: m
 const Onboarding = lazy(() => import('./screens/Onboarding.tsx').then(m => ({ default: m.Onboarding })))
 const ContextPicker = lazy(() => import('./screens/ContextPicker.tsx').then(m => ({ default: m.ContextPicker })))
 const Students = lazy(() => import('./screens/Students.tsx').then(m => ({ default: m.Students })))
+const StudentStats = lazy(() => import('./screens/StudentStats.tsx').then(m => ({ default: m.StudentStats })))
 const StudentDetail = lazy(() => import('./screens/StudentDetail.tsx').then(m => ({ default: m.StudentDetail })))
 const Collections = lazy(() => import('./screens/Collections.tsx').then(m => ({ default: m.Collections })))
 const Reminders = lazy(() => import('./screens/Reminders.tsx').then(m => ({ default: m.Reminders })))
@@ -55,7 +56,7 @@ function NotTelegram() {
 // active inside the sections it opens (Yig‘imlar, Eslatmalar, Guruhlar, Rejalar).
 const tabs = [
   { to: '/app', label: 'Bosh', icon: Home, match: [] as string[] },
-  { to: '/app/students', label: 'O‘quvchilar', icon: Users, match: ['/app/students'] },
+  { to: '/app/students', label: 'O‘quvchilar', icon: Users, match: ['/app/students', '/app/student-stats'] },
   { to: '/app/schedule', label: 'Jadval', icon: CalendarDays, match: ['/app/schedule', '/app/lessons'] },
   { to: '/app/payments', label: 'To‘lovlar', icon: Wallet, match: ['/app/payments'] },
   { to: '/app/more', label: 'Ko‘proq', icon: LayoutGrid, match: ['/app/more', '/app/collections', '/app/reminders', '/app/groups', '/app/plans'] },
@@ -147,6 +148,7 @@ function Root() {
         <Route path="/app" element={<CoachShell />}>
           <Route index element={<Dashboard />} />
           <Route path="students" element={<Students />} />
+          <Route path="student-stats" element={<StudentStats />} />
           <Route path="students/:id" element={<StudentDetail />} />
           <Route path="schedule" element={<Schedule />} />
           <Route path="lessons/:id" element={<Lesson />} />

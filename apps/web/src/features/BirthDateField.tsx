@@ -7,7 +7,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 /** Day / month / year pickers: a calendar is a poor fit for dates years back.
  * Emits an ISO date once all three are picked, '' while incomplete; the day is
  * clamped to the month's length (31 Fevral → 28/29). */
-export function BirthDateField({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+export function BirthDateField({ value, onChange, label, minYear = 1940 }: { value: string; onChange: (value: string) => void; label: string; minYear?: number }) {
   const [parts, setParts] = useState(() => {
     const [y = '', m = '', d = ''] = value ? value.split('-') : []
     return { y, m: m ? String(Number(m)) : '', d: d ? String(Number(d)) : '' }
@@ -32,7 +32,7 @@ export function BirthDateField({ value, onChange, label }: { value: string; onCh
       <Select value={parts.m} onChange={m => set({ m })} title="Oy" placeholder="Oy"
         options={MONTHS.map((label, i) => ({ value: String(i + 1), label }))} />
       <Select value={parts.y} onChange={y => set({ y })} title="Yil" placeholder="Yil"
-        options={Array.from({ length: thisYear - 1940 + 1 }, (_, i) => String(thisYear - i)).map(y => ({ value: y, label: y }))} />
+        options={Array.from({ length: thisYear - minYear + 1 }, (_, i) => String(thisYear - i)).map(y => ({ value: y, label: y }))} />
     </div>
     </div>
   )

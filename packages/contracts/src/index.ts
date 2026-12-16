@@ -19,10 +19,17 @@ export const templateInput = z.strictObject({ name, body: templateText })
 export const manualReminderInput = z.strictObject({ student_id: uuid, charge_id: uuid.optional(), message: templateText.optional() })
 /** A student's birth date: a real day, not in the future, from 1940. */
 export const birthDate = calendarDate.refine(value => value >= '1940-01-01' && value <= new Date().toISOString().slice(0, 10), 'Birth date out of range')
+export const sex = z.enum(['male', 'female'])
+/** A day from 1970 up to today (start date in the gym). */
+export const pastDate = calendarDate.refine(value => value >= '1970-01-01' && value <= new Date().toISOString().slice(0, 10), 'Date out of range')
+/** Status changes; dates may be up to 60 days ahead (the server checks against the coach's today). */
+export const statusChangeInput = z.strictObject({ on: calendarDate, reason: z.string().trim().max(200).default('') })
+export const STOP_REASONS = ['Ko‘chib ketdi', 'Narxi qimmat', 'Kasallik yoki jarohat', 'Boshqa sportga o‘tdi', 'Qiziqishi qolmadi'] as const
 export const studentInput = z.strictObject({
   full_name: name, phone: phone.nullable().optional(), parent_phone: phone,
   parent_name: z.string().trim().max(120).default(''), relationship: z.enum(['mother', 'father', 'guardian']).default('guardian'),
   notes: z.string().max(1000).default(''), group_id: uuid.nullable().optional(), birth_date: birthDate.nullable().optional(),
+  sex: sex.nullable().optional(), joined_on: pastDate.optional(),
   plan_id: uuid.optional(), amount_minor: money.optional(), starts_on: calendarDate.optional(),
 }).refine(value => !value.plan_id || (!!value.amount_minor && !!value.starts_on), 'Subscription amount and start are required')
 /** Accepts "@name", "t.me/name" or "name"; stores the bare username. */
@@ -32,7 +39,7 @@ export const telegramUsername = z.string().trim()
 export const studentPatchInput = z.strictObject({
   full_name: name, phone: phone.nullable(), telegram: telegramUsername.nullable(), parent_phone: phone,
   parent_name: z.string().trim().max(120), relationship: z.enum(['mother', 'father', 'guardian']),
-  notes: z.string().max(1000), birth_date: birthDate.nullable(),
+  notes: z.string().max(1000), birth_date: birthDate.nullable(), sex: sex.nullable(), joined_on: pastDate,
 }).partial()
 export const collectionInput = z.strictObject({
   title: name, kind: z.enum(['tournament', 'exam', 'other']), amount_minor: money, due_date: calendarDate,
@@ -78,13 +85,16 @@ export type ProfileInput = z.infer<typeof profileInput>
 export type PaymentInput = z.infer<typeof paymentInput>
 export type CollectionInput = z.infer<typeof collectionInput>
 export type Coach = { id: string; full_name: string; city: string; sport: string; timezone: string; monthly_price_minor: string; absence_notify?: boolean }
-export type Student = { id: string; coach_id: string; full_name: string; phone: string | null; parent_phone: string; parent_name: string; relationship: string; notes: string; archived_at: string | null; balance_minor: string; overdue_minor: string; next_due: string | null; group_name?: string; plan_name?: string; connection_status?: string; student_status?: string; telegram?: string | null; avatar_path?: string | null; avatar_url?: string | null; last_paid_at?: string | null; created_at?: string; birth_date?: string | null; credit_minor?: string; monthly_minor?: string | null }
+export type Student = { id: string; coach_id: string; full_name: string; phone: string | null; parent_phone: string; parent_name: string; relationship: string; notes: string; archived_at: string | null; balance_minor: string; overdue_minor: string; next_due: string | null; group_name?: string; plan_name?: string; connection_status?: string; student_status?: string; telegram?: string | null; avatar_path?: string | null; avatar_url?: string | null; last_paid_at?: string | null; created_at?: string; birth_date?: string | null;
+  sex?: 'male' | 'female' | null; joined_on?: string; paused_on?: string | null; stopped_reason?: string | null; stopped_on?: string | null;
+  status?: 'active' | 'paused' | 'stopped'; active_days?: number; paused_days?: number; credit_minor?: string; monthly_minor?: string | null }
 export type Charge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' | 'refund'; full_name?: string; written_off_minor?: string }
 export type Payment = { id: string; student_id: string; full_name: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; titles?: string | null; group_ids?: string[]; credit_minor?: string }
 export type PaymentTotals = { total_minor: string; count: number; cash_minor: string; card_minor: string; reversed_count: number }
 export type Collection = { id: string; title: string; kind: string; due_date: string; amount_minor: string; total_minor: string; collected_minor: string; student_count: number; paid_count: number; archived_at?: string | null }
 export type Reminder = { id: string; student_id: string; student_name: string; purpose?: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }
 export type Summary = { collected_minor: string; expected_minor: string; debt_minor: string; total_arrears_minor: string; debtor_count: number; student_count: number; paid_count: number; active_collections: number }
+export type StatusEvent = { id: string; status: 'active' | 'paused' | 'stopped'; on_date: string; reason: string; created_at: string }
 export type Plan = { id: string; name: string; amount_minor: string; archived_at?: string | null }
 export type Group = { id: string; name: string; description: string; capacity?: number | null; student_count?: number; schedule?: ScheduleSlot[] }
 export type ScheduleSlot = { weekday: number; starts_at: string; ends_at: string }

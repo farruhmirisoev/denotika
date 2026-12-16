@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import type { AttendanceSummary, Charge, Payment, Reminder, Student } from '@denotika/contracts'
 import { parseSom, phone as phoneSchema, studentPatchInput, validateAllocations } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
@@ -13,6 +13,9 @@ import { REASON, STATUS, TONE_CLASS } from '../lib/reminderStatus.ts'
 import { useAuth } from '../session.tsx'
 import { ReverseSheet } from '../features/ReverseSheet.tsx'
 import { BirthDateField } from '../features/BirthDateField.tsx'
+import { SexChoice } from '../features/SexChoice.tsx'
+import { StudentStatus } from '../features/StudentStatus.tsx'
+import { SEX } from '../lib/students.ts'
 import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, PaymentStatus, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
 import { ageFrom, currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
 import { ATTENDANCE, longDay, MARK_TONE, rateTone } from '../lib/schedule.ts'
@@ -29,7 +32,7 @@ function ContactAction({ label, href, onClick, children }: { label: string; href
     : <button type="button" aria-label={label} className={cls} onClick={() => { haptic('light'); onClick?.() }}>{children}</button>
 }
 
-function EditStudent({ student, onDone, onArchive }: { student: Student; onDone: () => void; onArchive: () => void }) {
+function EditStudent({ student, onDone }: { student: Student; onDone: () => void }) {
   const { coachId } = useAuth()
   const queryClient = useQueryClient()
   const [fullName, setFullName] = useState(student.full_name)
@@ -40,6 +43,8 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
   const [relationship, setRelationship] = useState(student.relationship as 'mother' | 'father' | 'guardian')
   const [notes, setNotes] = useState(student.notes)
   const [birthDate, setBirthDate] = useState(student.birth_date ?? '')
+  const [sex, setSex] = useState<'male' | 'female' | null>(student.sex ?? null)
+  const [joinedOn, setJoinedOn] = useState(student.joined_on ?? '')
   const [error, setError] = useState<unknown>(null)
 
   const studentPhone = normalizePhone(phone)
@@ -51,11 +56,11 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
     mutationFn: () => {
       const parsed = studentPatchInput.safeParse({
         full_name: fullName.trim(), phone: studentPhone || null, telegram: telegram.trim() || null,
-        parent_name: parentName.trim(), parent_phone: parentPhoneValue, relationship, notes, birth_date: birthDate || null,
+        parent_name: parentName.trim(), parent_phone: parentPhoneValue, relationship, notes, birth_date: birthDate || null, sex, ...(joinedOn ? { joined_on: joinedOn } : {}),
       })
       if (!parsed.success) {
         const field = String(parsed.error.issues[0]?.path[0] ?? '')
-        throw new Error(field === 'telegram' ? 'Telegram foydalanuvchi nomi noto‘g‘ri (masalan, @ali_boxing).' : field === 'full_name' ? 'Ismni kiriting (kamida 2 harf).' : field === 'birth_date' ? 'Tug‘ilgan sana kelajakda bo‘lishi mumkin emas.' : 'Telefon raqamini tekshiring.')
+        throw new Error(field === 'telegram' ? 'Telegram foydalanuvchi nomi noto‘g‘ri (masalan, @ali_boxing).' : field === 'full_name' ? 'Ismni kiriting (kamida 2 harf).' : field === 'birth_date' || field === 'joined_on' ? 'Sana kelajakda bo‘lishi mumkin emas.' : 'Telefon raqamini tekshiring.')
       }
       return api('PATCH', `/students/${student.id}`, parsed.data)
     },
@@ -72,6 +77,8 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
     <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); save.mutate() }}>
       <Field label="Ism familiya"><Input value={fullName} onChange={e => setFullName(e.target.value)} /></Field>
       <BirthDateField label="Tug‘ilgan sana" value={birthDate} onChange={setBirthDate} />
+      <SexChoice value={sex} onChange={setSex} />
+      <BirthDateField label="Kelgan sana" value={joinedOn} onChange={setJoinedOn} minYear={1970} />
       <Eyebrow className="block pt-1">O‘quvchi</Eyebrow>
       <div className="grid grid-cols-2 gap-2.5">
         <Field label="Telefon"><Input inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!phoneOk} /></Field>
@@ -91,9 +98,6 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
       </Field>
       {error ? <ErrorState error={error} /> : null}
       <Button type="submit" full loading={save.isPending} disabled={!parentOk || !phoneOk || fullName.trim().length < 2}>Saqlash</Button>
-      {!student.archived_at && (
-        <button type="button" onClick={onArchive} className="press w-full py-2 text-center text-sm font-semibold text-danger">O‘quvchini arxivlash</button>
-      )}
     </form>
   )
 }
@@ -104,7 +108,6 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
 export function StudentDetail() {
   const { id = '' } = useParams()
   const { coachId } = useAuth()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   useBack('/app/students')
 
@@ -116,7 +119,6 @@ export function StudentDetail() {
   const [payOpen, setPayOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
-  const [archiveOpen, setArchiveOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('payments')
   const [receipt, setReceipt] = useState<{ amount: string; credit: string; method: 'cash' | 'card_transfer' } | null>(null)
   const [prepay, setPrepay] = useState('')
@@ -222,16 +224,6 @@ export function StudentDetail() {
     onError: () => haptic('error'),
   })
 
-  const archive = useMutation({
-    mutationFn: () => api('POST', `/students/${id}/archive`, {}),
-    onSuccess: () => {
-      haptic('success')
-      invalidateMoney(queryClient, coachId)
-      void queryClient.invalidateQueries({ queryKey: ['groups', coachId] })
-      navigate('/app/students', { replace: true })
-    },
-    onError: () => haptic('error'),
-  })
 
   const copyLink = () => {
     if (!invite) return
@@ -270,14 +262,14 @@ export function StudentDetail() {
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="display line-clamp-2 text-[1.5rem] leading-[1.05]">{data.full_name}</h1>
-            <p className="mt-1 truncate text-sm text-hint">{[age !== null ? `${age} yosh` : '', data.group_name, data.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
+            <p className="mt-1 truncate text-sm text-hint">{[[age !== null ? `${age} yosh` : '', data.sex ? SEX[data.sex].toLowerCase() : ''].filter(Boolean).join(', '), data.group_name, data.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
             {birthdayToday && <p className="mt-0.5 text-xs font-semibold text-accent">Bugun tug‘ilgan kuni!</p>}
           </div>
           <button type="button" aria-label="Tahrirlash" onClick={() => { haptic('light'); setEditOpen(true) }} className="press flex h-11 w-11 flex-none items-center justify-center rounded-2xl border border-border-strong bg-card">
             <Pencil size={18} aria-hidden="true" />
           </button>
         </header>
-        {data.archived_at && <p className="rounded-xl bg-warning/14 px-3 py-2 text-sm text-warning">Arxivlangan · {formatInstant(data.archived_at)}</p>}
+        {data.status === 'stopped' && <p className="rounded-xl bg-surface px-3 py-2 text-sm text-hint">To‘xtatilgan{data.stopped_on ? ` · ${formatDateDisplay(data.stopped_on)}` : ''}{data.stopped_reason ? ` · ${data.stopped_reason}` : ''}</p>}
 
         <div className="stagger space-y-4">
           <Card className="space-y-3.5 p-5">
@@ -342,6 +334,8 @@ export function StudentDetail() {
             )}
           </div>
           {error && !payOpen && <ErrorState message={error} />}
+
+          <StudentStatus student={data} />
 
           <button type="button" onClick={() => { haptic('light'); setEditOpen(true) }} className="press block w-full text-left">
             <Card className="space-y-1.5">
@@ -521,7 +515,7 @@ export function StudentDetail() {
       </Sheet>
 
       <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Ma’lumotlarni tahrirlash">
-        {editOpen && <EditStudent student={data} onDone={() => setEditOpen(false)} onArchive={() => { setEditOpen(false); archive.reset(); setArchiveOpen(true) }} />}
+        {editOpen && <EditStudent student={data} onDone={() => setEditOpen(false)} />}
       </Sheet>
 
       <Sheet open={photoOpen} onClose={() => setPhotoOpen(false)} title="Rasm">
@@ -548,17 +542,6 @@ export function StudentDetail() {
           <p className="text-center text-xs text-hint">Rasm faqat sizga ko‘rinadi.</p>
         </div>
       </Sheet>
-
-      <ConfirmSheet
-        open={archiveOpen}
-        onClose={() => setArchiveOpen(false)}
-        title="O‘quvchini arxivlash"
-        body={`${data.full_name} ro‘yxatdan yashiriladi, obunasi to‘xtatiladi va yangi hisoblar yozilmaydi. To‘lovlar tarixi saqlanadi.`}
-        confirmLabel="Arxivlash"
-        loading={archive.isPending}
-        error={archive.error}
-        onConfirm={() => archive.mutate()}
-      />
 
       <ReverseSheet payment={reversing} onClose={() => setReversing(null)} />
 

@@ -1,0 +1,118 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { STOP_REASONS, type StatusEvent, type Student } from '@denotika/contracts'
+import { api } from '../lib/api.ts'
+import { formatDateDisplay, todayISO } from '../lib/format.ts'
+import { invalidateMoney } from '../lib/queries.ts'
+import { formatDuration, STATUS } from '../lib/students.ts'
+import { haptic } from '../lib/telegram.ts'
+import { useAuth } from '../session.tsx'
+import { Button, Card, Chip, DatePicker, ErrorState, Eyebrow, Field, Input, Sheet } from '../ui.tsx'
+
+type Action = 'pause' | 'resume' | 'stop' | 'restart'
+
+const SHEET: Record<Action, { title: string; confirm: string; body: string; date: string }> = {
+  pause: { title: 'Pauza', confirm: 'Pauzaga qo‘yish', date: 'Qachondan', body: 'Pauza vaqtida oylik to‘lov yozilmaydi. Shu davrga oldindan to‘langan pul balansga qaytadi.' },
+  resume: { title: 'Davom ettirish', confirm: 'Davom ettirish', date: 'Qachondan', body: 'Oylik to‘lov keyingi muddatdan yana yoziladi.' },
+  stop: { title: 'Mashg‘ulotni to‘xtatish', confirm: 'To‘xtatish', date: 'Oxirgi kun', body: 'Reja to‘xtaydi, o‘quvchi «To‘xtatilgan» ro‘yxatiga o‘tadi. To‘lovlar tarixi saqlanadi, istalgan vaqt qayta boshlash mumkin.' },
+  restart: { title: 'Qayta boshlash', confirm: 'Qayta boshlash', date: 'Qachondan', body: 'Oxirgi reja shu kundan keyingi muddatdan davom etadi. Oradagi oylar uchun to‘lov yozilmaydi.' },
+}
+const PAUSE_REASONS = ['Kasallik', 'Ta’til', 'Safar']
+const EVENT_LABEL: Record<StatusEvent['status'], string> = { active: 'Davom etdi', paused: 'Pauza', stopped: 'To‘xtatildi' }
+
+/** Status, time trained and the history of pauses and stops, with the actions
+ * that change them. Days are counted by the server from the history. */
+export function StudentStatus({ student }: { student: Student }) {
+  const { coachId } = useAuth()
+  const queryClient = useQueryClient()
+  const [action, setAction] = useState<Action | null>(null)
+  const [on, setOn] = useState(todayISO())
+  const [reason, setReason] = useState('')
+
+  const history = useQuery({
+    queryKey: ['student-history', coachId, student.id],
+    queryFn: () => api<{ data: StatusEvent[] }>('GET', `/students/${student.id}/history`),
+  })
+  const change = useMutation({
+    mutationFn: (next: Action) => api('POST', `/students/${student.id}/${next}`, { on, reason: reason.trim() }),
+    onSuccess: () => {
+      haptic('success'); setAction(null)
+      invalidateMoney(queryClient, coachId)
+      for (const key of [['student', coachId, student.id], ['students', coachId], ['student-history', coachId, student.id], ['groups', coachId]]) void queryClient.invalidateQueries({ queryKey: key })
+    },
+    onError: () => haptic('error'),
+  })
+  const open = (next: Action) => { haptic('light'); change.reset(); setOn(todayISO()); setReason(''); setAction(next) }
+
+  const status = student.status ?? (student.archived_at ? 'stopped' : 'active')
+  const events = history.data?.data ?? []
+  const min = action === 'resume' ? student.paused_on ?? undefined : action === 'restart' ? student.stopped_on ?? undefined : student.joined_on
+  const reasons = action === 'stop' ? [...STOP_REASONS] : action === 'pause' ? PAUSE_REASONS : []
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <Eyebrow>Qatnashish</Eyebrow>
+        <Chip tone={status === 'active' ? 'success' : status === 'paused' ? 'warning' : undefined}>
+          {STATUS[status]}{status === 'paused' && student.paused_on ? ` · ${formatDateDisplay(student.paused_on)} dan` : ''}
+        </Chip>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
+        <div className="rounded-xl bg-surface px-3 py-2.5">Qatnagan<p className="mt-0.5 text-sm font-semibold text-text">{formatDuration(student.active_days ?? 0)}</p></div>
+        <div className="rounded-xl bg-surface px-3 py-2.5">Kelgan<p className="mt-0.5 text-sm font-semibold text-text">{student.joined_on ? formatDateDisplay(student.joined_on) : '—'}</p></div>
+      </div>
+      {(student.paused_days ?? 0) > 0 && <p className="text-xs text-hint">Pauzada jami: {formatDuration(student.paused_days ?? 0)}</p>}
+
+      {events.length > 0 && (
+        <ol className="space-y-1.5 border-l border-border-strong pl-3 text-xs" aria-label="Qatnashish tarixi">
+          <li className="text-hint"><span className="text-text">{student.joined_on ? formatDateDisplay(student.joined_on) : ''}</span> · Boshladi</li>
+          {events.map((event, index) => (
+            <li key={event.id} className="text-hint">
+              <span className="text-text">{formatDateDisplay(event.on_date)}</span> · {event.status === 'active' && events[index - 1]?.status === 'stopped' ? 'Qayta boshladi' : EVENT_LABEL[event.status]}
+              {event.reason ? ` · ${event.reason}` : ''}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {status === 'active' && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="ghost" onClick={() => open('pause')}>Pauza</Button>
+          <Button variant="ghost" onClick={() => open('stop')}>To‘xtatish</Button>
+        </div>
+      )}
+      {status === 'paused' && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button onClick={() => open('resume')}>Davom ettirish</Button>
+          <Button variant="ghost" onClick={() => open('stop')}>To‘xtatish</Button>
+        </div>
+      )}
+      {status === 'stopped' && <Button full onClick={() => open('restart')}>Qayta boshlash</Button>}
+
+      <Sheet open={!!action} onClose={() => setAction(null)} title={action ? SHEET[action].title : ''}>
+        {action && (
+          <div className="space-y-3">
+            <p className="text-sm text-hint">{SHEET[action].body}</p>
+            <Field label={SHEET[action].date}><DatePicker value={on} onChange={setOn} min={min} title={SHEET[action].date} /></Field>
+            {reasons.length > 0 && (
+              <div className="space-y-2">
+                <span className="label">Sabab (ixtiyoriy)</span>
+                <div className="flex flex-wrap gap-2">
+                  {reasons.map(text => (
+                    <button key={text} type="button" aria-pressed={reason === text} onClick={() => { haptic('selection'); setReason(reason === text ? '' : text) }}
+                      className={`press rounded-full border px-3 py-1.5 text-xs font-semibold ${reason === text ? 'border-accent bg-accent text-accent-text' : 'border-border-strong bg-surface text-[#b4bcc6]'}`}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={200} placeholder="Yoki o‘zingiz yozing" aria-label="Sabab" />
+              </div>
+            )}
+            {change.isError && <ErrorState error={change.error} />}
+            <Button full variant={action === 'stop' ? 'danger' : 'primary'} loading={change.isPending} disabled={!on} onClick={() => change.mutate(action)}>{SHEET[action].confirm}</Button>
+          </div>
+        )}
+      </Sheet>
+    </Card>
+  )
+}

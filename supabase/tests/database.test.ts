@@ -431,3 +431,57 @@ describe('student birth date', () => {
     await db.query('update public.students set birth_date=null where id=$1', [s.id])
   })
 })
+describe('student status: pause, stop, restart and time trained', () => {
+  it('counts days, skips paused months, returns prepaid months to the balance', async () => {
+    await db.exec('reset role')
+    const session = '50000000-0000-4000-8000-000000000084'
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values($1,$2,'s84','s84',now()+interval '1 hour',true)", [session, ids.user])
+    const actor = () => asActor(ids.user, session)
+    const plan = (await scalar("insert into public.membership_plans(coach_id,name,amount_minor) values($1,'Status',100000) returning id", [ids.coach]))!.id
+    const sum = async (id: string) => { await db.exec('reset role'); return (await scalar('select status,active_days,paused_days,credit_minor,stopped_reason,stopped_on::text as stopped_on,sex,joined_on::text as joined_on from public.student_summaries where id=$1', [id]))! }
+    const day = async (offset: number) => (await scalar('select (current_date+$1::int)::text as d', [offset]))!.d as string
+
+    // S: trained 200 days, paused for the last 20; months due during the pause are not billed.
+    const S = (await scalar("insert into public.students(coach_id,full_name,parent_phone,sex,joined_on) values($1,'Pauza','+998906666666','female',current_date-200) returning id", [ids.coach]))!.id as string
+    await actor()
+    await scalar('select public.start_subscription($1,$2::jsonb)', [ids.coach, { student_id: S, plan_id: plan, amount_minor: '100000', starts_on: (await scalar("select (current_date+3-interval '4 months')::date::text as d"))!.d }])
+    await expect(db.query('select public.resume_student($1,$2,current_date)', [ids.coach, S])).rejects.toThrow('INVALID_STATE')
+    await expect(db.query('select public.pause_student($1,$2,current_date-201)', [ids.coach, S])).rejects.toThrow('INVALID_DATE')
+    await scalar("select public.pause_student($1,$2,current_date-20,'Kasal')", [ids.coach, S])
+    expect(await sum(S)).toMatchObject({ status: 'paused', active_days: 180, paused_days: 20, sex: 'female' })
+    await db.query('select private.generate_subscription_charges()')
+    const periods = (await db.query<{ period: number }>("select period from public.charges where student_id=$1 order by period", [S])).rows.map(r => r.period)
+    expect(periods).toEqual([0, 1, 2, 3])
+    expect((await scalar('select next_period from public.subscriptions where student_id=$1', [S]))!.next_period).toBe(5)
+
+    // R: a prepaid month that falls in the pause goes back to the balance.
+    await db.exec('reset role')
+    const R = (await scalar("insert into public.students(coach_id,full_name,parent_phone,joined_on) values($1,'Qaytgan','+998907777777',current_date-30) returning id", [ids.coach]))!.id as string
+    await actor()
+    await scalar('select public.start_subscription($1,$2::jsonb)', [ids.coach, { student_id: R, plan_id: plan, amount_minor: '100000', starts_on: await day(3) }])
+    await scalar('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'status-pay-0001', { method: 'cash', allocations: [], student_id: R, credit_minor: '100000' }])
+    expect(await sum(R)).toMatchObject({ credit_minor: '0' })
+    await actor()
+    await scalar('select public.pause_student($1,$2,current_date)', [ids.coach, R])
+    expect(await sum(R)).toMatchObject({ status: 'paused', credit_minor: '100000' })
+    expect((await scalar("select balance_minor from public.charge_balances where student_id=$1 and kind='subscription'", [R]))!.balance_minor).toBe('0')
+
+    // Resume, stop with a reason, restart: history and plan follow.
+    await actor()
+    await scalar('select public.resume_student($1,$2,current_date)', [ids.coach, R])
+    await scalar("select public.stop_student($1,$2,current_date,'Ko‘chib ketdi')", [ids.coach, R])
+    expect(await sum(R)).toMatchObject({ status: 'stopped', stopped_reason: 'Ko‘chib ketdi', stopped_on: await day(0) })
+    expect((await scalar('select archived_at is not null as a from public.subscriptions where student_id=$1', [R]))!.a).toBe(true)
+    await actor()
+    await expect(db.query('select public.pause_student($1,$2,current_date)', [ids.coach, R])).rejects.toThrow('INVALID_STATE')
+    await scalar('select public.restart_student($1,$2,current_date+1)', [ids.coach, R])
+    expect(await sum(R)).toMatchObject({ status: 'active', stopped_reason: null })
+    expect((await scalar('select archived_at is null as a,next_period from public.subscriptions where student_id=$1', [R]))!).toMatchObject({ a: true, next_period: 1 })
+    expect((await db.query('select status from public.student_status_events where student_id=$1 order by on_date,created_at', [R])).rows.map(r => (r as { status: string }).status)).toEqual(['paused', 'active', 'stopped', 'active'])
+
+    // Another coach can neither act nor read the history.
+    await expect(db.query('select public.stop_student($1,$2,current_date)', [ids.otherCoach, R])).rejects.toThrow('FORBIDDEN')
+    await asActor(ids.other)
+    expect((await db.query('select id from public.student_status_events where student_id=$1', [R])).rows).toHaveLength(0)
+  })
+})

@@ -19,7 +19,9 @@ const GROUP_U14 = uuid(12)
 const PLAN_ID = uuid(21)
 const COLLECTION_ID = uuid(401)
 
-type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null; birth_date?: string | null }
+type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null; birth_date?: string | null
+  sex?: 'male' | 'female' | null; joined_on?: string; paused_on?: string | null; stopped_reason?: string | null
+  history?: { id: string; status: 'active' | 'paused' | 'stopped'; on_date: string; reason: string; created_at: string }[] }
 type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' | 'refund'; collection_id?: string; written_off_minor?: string }
 type MRule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
 type MSlot = { id: string; group_id: string; weekday: number; starts_at: string; ends_at: string }
@@ -48,10 +50,11 @@ export class MockApi {
   private seq = 1000
 
   students: MStudent[] = [
-    { id: uuid(101), full_name: 'Jasur Nazarov', group: 'U-12', group_id: GROUP_U12, parent_phone: '+998901234567', parent_name: 'Nodira', linked: false },
-    { id: uuid(102), full_name: 'Dilnoza Rahimova', group: 'U-12', group_id: GROUP_U12, parent_phone: '+998901112233', parent_name: 'Akmal', linked: true },
-    { id: uuid(103), full_name: 'Madina Aliyeva', group: 'U-14', group_id: GROUP_U14, parent_phone: '+998907654321', parent_name: 'Zarina', linked: false },
-    { id: uuid(104), full_name: 'Bekzod Sobirov', group: 'U-14', group_id: GROUP_U14, parent_phone: '+998935550011', parent_name: '', linked: false },
+    { id: uuid(101), full_name: 'Jasur Nazarov', group: 'U-12', group_id: GROUP_U12, parent_phone: '+998901234567', parent_name: 'Nodira', linked: false, sex: 'male', joined_on: '2025-09-01' },
+    { id: uuid(102), full_name: 'Dilnoza Rahimova', group: 'U-12', group_id: GROUP_U12, parent_phone: '+998901112233', parent_name: 'Akmal', linked: true, sex: 'female', joined_on: '2023-02-10', birth_date: '2013-07-12' },
+    { id: uuid(103), full_name: 'Madina Aliyeva', group: 'U-14', group_id: GROUP_U14, parent_phone: '+998907654321', parent_name: 'Zarina', linked: false, sex: 'female', joined_on: '2026-10-01', birth_date: '2016-05-04' },
+    { id: uuid(104), full_name: 'Bekzod Sobirov', group: 'U-14', group_id: GROUP_U14, parent_phone: '+998935550011', parent_name: '', linked: false, sex: 'male', joined_on: '2021-06-15', birth_date: '2010-01-20',
+      history: [{ id: uuid(901), status: 'paused', on_date: '2024-11-01', reason: 'Kasallik', created_at: '2024-11-01T09:00:00Z' }, { id: uuid(902), status: 'active', on_date: '2025-03-01', reason: '', created_at: '2025-03-01T09:00:00Z' }] },
   ]
   charges: MCharge[] = [
     { id: uuid(201), student_id: uuid(101), title: 'Dekabr · oylik', amount_minor: som(450_000), balance_minor: som(450_000), due_date: '2026-12-08', kind: 'subscription' },
@@ -150,6 +153,20 @@ export class MockApi {
     return this.charges.filter(c => c.student_id === studentId).reduce((sum, c) => sum + BigInt(c.balance_minor), 0n)
   }
 
+  /** Mirrors private.student_days: walk the history from the start date. */
+  days(s: MStudent) {
+    const day = (iso: string) => Date.parse(iso + 'T00:00:00Z') / 86_400_000
+    const today = day(localISO())
+    let state = 'active'; let cursor = day(s.joined_on ?? '2026-12-01'); let a = 0; let p = 0
+    for (const ev of s.history ?? []) {
+      const upto = Math.max(day(ev.on_date), cursor)
+      if (state === 'active') a += upto - cursor; else if (state === 'paused') p += upto - cursor
+      state = ev.status; cursor = upto
+    }
+    if (today > cursor) { if (state === 'active') a += today - cursor; else if (state === 'paused') p += today - cursor }
+    return { active_days: a, paused_days: p }
+  }
+
   studentDto(s: MStudent) {
     const balance = this.balance(s.id)
     return {
@@ -160,6 +177,9 @@ export class MockApi {
       student_status: 'unlinked', avatar_path: s.avatar ?? null, avatar_url: s.avatar ? `data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7` : null,
       last_paid_at: this.payments.find(p => p.student_id === s.id && !p.reversed_at)?.received_at ?? null,
       credit_minor: (this.credit[s.id] ?? 0n).toString(), monthly_minor: som(450_000), birth_date: s.birth_date ?? null,
+      sex: s.sex ?? null, joined_on: s.joined_on ?? '2026-12-01', paused_on: s.paused_on ?? null, stopped_reason: s.stopped_reason ?? null,
+      stopped_on: s.archived_at ? s.archived_at.slice(0, 10) : null,
+      status: s.archived_at ? 'stopped' : s.paused_on ? 'paused' : 'active', ...this.days(s),
     }
   }
 
@@ -374,6 +394,19 @@ export class MockApi {
       if (!student) return fail(404, 'NOT_FOUND', 'student')
       if (method === 'PUT') { student.avatar = `${COACH_ID}/${student.id}/${++this.seq}.webp`; return ok({ data: { avatar_path: student.avatar, avatar_url: this.studentDto(student).avatar_url } }) }
       if (method === 'DELETE') { student.avatar = null; return ok({ ok: true }) }
+    }
+    if (method === 'GET' && (m = path.match(/^\/students\/([^/]+)\/history$/))) return ok({ data: this.students.find(s => s.id === m![1])?.history ?? [] })
+    if (method === 'POST' && (m = path.match(/^\/students\/([^/]+)\/(pause|resume|stop|restart)$/))) {
+      const student = this.students.find(s => s.id === m![1])
+      if (!student) return fail(404, 'NOT_FOUND', 'student')
+      const on = String(body?.on); const reason = String(body?.reason ?? '')
+      const status = ({ pause: 'paused', resume: 'active', stop: 'stopped', restart: 'active' } as const)[m[2] as 'pause']
+      if (m[2] === 'pause') student.paused_on = on
+      if (m[2] === 'resume') student.paused_on = null
+      if (m[2] === 'stop') { student.archived_at = `${on}T00:00:00Z`; student.paused_on = null; student.stopped_reason = reason || null }
+      if (m[2] === 'restart') { student.archived_at = null; student.stopped_reason = null }
+      student.history = [...(student.history ?? []), { id: uuid(++this.seq), status, on_date: on, reason, created_at: new Date().toISOString() }]
+      return ok({ data: this.studentDto(student) })
     }
     if (method === 'POST' && (m = path.match(/^\/students\/([^/]+)\/archive$/))) {
       const student = this.students.find(s => s.id === m![1])
