@@ -1,0 +1,1 @@
+import{It as e,Pt as t}from"./index-D_r5KWs8.js";function n(n){let r=e(),i=()=>{(window.history.state?.idx??0)>0?r(-1):r(n)};return t(i),i}export{n as t};
