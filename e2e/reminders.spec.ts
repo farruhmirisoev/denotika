@@ -16,7 +16,11 @@ test('rules read as plain language with a live message preview', async ({ page }
   // Preview fills placeholders with sample data and the coach's name.
   await expect(page.getByText('Hurmatli ota-ona, Jasur Nazarov uchun 450 000 so‘m')).toBeVisible()
   await expect(page.getByText('{student_name}')).toHaveCount(0)
-  // History statuses are Uzbek.
+  // History lives in its own tab; statuses are Uzbek.
+  await expect(page.getByText('Yuborildi')).toHaveCount(0)
+  await page.getByRole('tab', { name: /Tarix/ }).click()
+  await expect(page).toHaveURL('/app/reminders?tab=history')
+  await expect(page.getByText('Muddatdan 2 kun oldin')).toHaveCount(0)
   await expect(page.getByText('Yuborildi')).toBeVisible()
   await expect(page.getByText('Ota-ona ulanmagan')).toBeVisible()
   await expect(page.getByText('unlinked', { exact: true })).toHaveCount(0)
@@ -52,4 +56,15 @@ test('add, edit, toggle and delete a rule', async ({ page, api }) => {
   await page.getByRole('dialog', { name: 'Eslatmani o‘chirish' }).getByRole('button', { name: 'O‘chirish' }).click()
   await expect(page.getByText('Muddatdan 3 kun oldin')).toHaveCount(0)
   expect(api.last('DELETE', `/reminder-rules/${uuid(501)}`)).toBeTruthy()
+})
+
+test('bell on Bosh opens the sent history; problems are counted on the tab', async ({ page }) => {
+  await page.goto('/app')
+  await page.getByRole('link', { name: 'Eslatmalar tarixi' }).click()
+  await expect(page).toHaveURL('/app/reminders?tab=history')
+  await expect(page.getByRole('tab', { name: /Tarix · \d+ muammo/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'Eslatma qo‘shish' })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Sozlamalar' }).click()
+  await expect(page).toHaveURL('/app/reminders')
+  await expect(page.getByRole('button', { name: 'Eslatma qo‘shish' })).toBeVisible()
 })

@@ -47,8 +47,8 @@ export function Dashboard() {
             {coach && coachDetails(coach) && <p className="truncate text-xs text-hint">{coachDetails(coach)}</p>}
           </div>
           <Link
-            to="/app/reminders"
-            aria-label="Eslatmalar"
+            to="/app/reminders?tab=history"
+            aria-label="Eslatmalar tarixi"
             className="press relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-border-strong bg-card"
           >
             <Bell size={20} aria-hidden="true" />
@@ -75,13 +75,17 @@ export function Dashboard() {
           <TodayCard />
 
           <div className="grid grid-cols-2 gap-3">
-            <Card className="space-y-2 p-3.5">
+            <Card className="@container min-w-0 space-y-2 p-3.5">
               <Eyebrow>Qarzdorlik</Eyebrow>
-              <p className="num truncate text-[1.3rem] leading-none text-danger">{formatSomCompact(data?.total_arrears_minor ?? '0')}<span className="ml-1 text-xs font-semibold not-italic text-hint">so‘m</span></p>
+              {/* Font follows the tile width so "999 999" or "12,5 mln" never clips at 320 px. */}
+              <p className="flex flex-wrap items-baseline gap-x-1 leading-none">
+                <span className="num whitespace-nowrap text-[min(1.3rem,15cqi)] text-danger">{formatSomCompact(data?.total_arrears_minor ?? '0')}</span>
+                <span className="text-xs font-semibold text-hint">so‘m</span>
+              </p>
               <p className="text-xs text-hint">{debtorsCount} o‘quvchi</p>
             </Card>
             <Link to="/app/students" className="press block">
-              <Card className="h-full space-y-2 p-3.5">
+              <Card className="h-full min-w-0 space-y-2 p-3.5">
                 <Eyebrow>O‘quvchilar</Eyebrow>
                 <p className="num text-[1.3rem] leading-none">{students}</p>
                 <div className="flex h-1.5 gap-[3px]" aria-hidden="true">

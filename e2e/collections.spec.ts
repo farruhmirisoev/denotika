@@ -38,3 +38,23 @@ test('creating a collection uses a sheet with a single title', async ({ page, ap
   await expect(sheet).toBeHidden()
   expect(api.last('POST', '/collections')?.body).toMatchObject({ title: 'Forma', kind: 'other', amount_minor: '15000000', audience: { type: 'all' } })
 })
+
+test('archive a collection, find it under Arxiv and restore it', async ({ page, api }) => {
+  await page.goto(`/app/collections/${COLLECTION}`)
+  await page.getByRole('button', { name: 'Arxivlash' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Yig‘imni arxivlaysizmi?' })
+  await expect(confirm).toContainText('1 ta o‘quvchi hali to‘lamagan')
+  await confirm.getByRole('button', { name: 'Arxivlash' }).click()
+  await expect(confirm).toBeHidden()
+  expect(api.last('PATCH', `/collections/${COLLECTION}`)?.body).toEqual({ archived: true })
+  await expect(page.getByText('Avtomatik eslatmalar yuborilmaydi.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /To‘lamaganlarga eslatma/ })).toHaveCount(0)
+
+  await page.goto('/app/collections')
+  await expect(page.getByRole('link', { name: /Respublika turniri/ })).toHaveCount(0)
+  await page.getByRole('tab', { name: /Arxiv/ }).click()
+  await page.getByRole('link', { name: /Respublika turniri/ }).click()
+  await page.getByRole('button', { name: 'Arxivdan qaytarish' }).click()
+  await expect.poll(() => api.last('PATCH', `/collections/${COLLECTION}`)?.body).toEqual({ archived: false })
+  await expect(page.getByRole('button', { name: 'Arxivlash' })).toBeVisible()
+})

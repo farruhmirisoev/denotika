@@ -179,11 +179,12 @@ export class MockApi {
     return { ...base, status: 'active', contexts: [this.coach()] }
   }
 
+  collectionArchivedAt: string | null = null
   collectionDto() {
     const members = this.charges.filter(c => c.collection_id === COLLECTION_ID)
     const total = members.reduce((sum, c) => sum + BigInt(c.amount_minor), 0n)
     const balance = members.reduce((sum, c) => sum + BigInt(c.balance_minor), 0n)
-    return { id: COLLECTION_ID, title: 'Respublika turniri', kind: 'tournament', due_date: '2026-12-20', amount_minor: som(200_000), total_minor: total.toString(), collected_minor: (total - balance).toString(), student_count: members.length, paid_count: members.filter(c => c.balance_minor === '0').length }
+    return { id: COLLECTION_ID, title: 'Respublika turniri', kind: 'tournament', due_date: '2026-12-20', amount_minor: som(200_000), total_minor: total.toString(), collected_minor: (total - balance).toString(), student_count: members.length, paid_count: members.filter(c => c.balance_minor === '0').length, archived_at: this.collectionArchivedAt }
   }
 
   chargeDto(c: MCharge) {
@@ -372,6 +373,10 @@ export class MockApi {
       return ok({ data: this.charges.filter(c => (!studentId || c.student_id === studentId) && (!collectionId || c.collection_id === collectionId)).map(c => this.chargeDto(c)) })
     }
     if (method === 'GET' && path === `/collections/${COLLECTION_ID}`) return ok({ data: this.collectionDto() })
+    if (method === 'PATCH' && path === `/collections/${COLLECTION_ID}`) {
+      this.collectionArchivedAt = body?.archived ? '2026-12-16T10:00:00Z' : null
+      return ok({ data: { id: COLLECTION_ID, archived_at: this.collectionArchivedAt } })
+    }
     if (method === 'GET' && path === `/collections/${COLLECTION_ID}/payments`) return ok({ data: [] })
     if (method === 'POST' && path === `/collections/${COLLECTION_ID}/reminders`) {
       const unpaidLinked = this.charges.filter(c => c.collection_id === COLLECTION_ID && c.balance_minor !== '0' && this.students.find(s => s.id === c.student_id)?.linked)

@@ -201,6 +201,7 @@ paths:
     post: { summary: Create a tournament/exam collection (locks a charge per audience member) }
   /collections/{id}:
     get: { summary: Collection summary }
+    patch: { summary: 'Archive or restore { archived }: archived collections leave the active list and get no automatic reminders; unpaid amounts stay on the students'' accounts' }
   /collections/{id}/payments:
     get: { summary: Payments allocated to this collection's charges }
   /collections/{id}/reminders:

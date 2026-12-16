@@ -293,3 +293,36 @@ describe('simple sign-up and chat-only parent linking', () => {
     await db.query("update public.students set parent_phone='+998901111111' where id=$1", [ids.student])
   })
 })
+describe('archiving collections', () => {
+  it('hides an archived collection from the dashboard count and its automatic reminders, and restores it', async () => {
+    await db.exec('reset role')
+    // Fresh coach session (earlier tests may have revoked the shared one).
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values('50000000-0000-4000-8000-000000000081',$1,'s81','s81',now()+interval '1 hour',true)", [ids.user])
+    const actor = () => asActor(ids.user, '50000000-0000-4000-8000-000000000081')
+    const col = (await scalar("insert into public.extra_collections(coach_id,title,kind,amount_minor,due_date,audience) values($1,'Turnir','tournament',5000,current_date-1,'{}'::jsonb) returning id", [ids.coach]))!.id as string
+    const charge = (await scalar("insert into public.charges(coach_id,student_id,collection_id,kind,title,amount_minor,due_date) values($1,$2,$3,'collection','Turnir',5000,current_date-1) returning id", [ids.coach, ids.student, col]))!.id as string
+    await db.query("insert into public.collection_members(coach_id,collection_id,student_id,charge_id) values($1,$2,$3,$4)", [ids.coach, col, ids.student, charge])
+    const rule = (await scalar("insert into public.reminder_rules(coach_id,days_offset,local_time,template) values($1,0,'00:00','t') returning id", [ids.coach]))!.id
+    const active = async () => { await actor(); const r = (await scalar('select public.dashboard_summary($1,current_date) as r', [ids.coach]))!.r as { active_collections: number }; await db.exec('reset role'); return r.active_collections }
+    const queuedFor = async () => (await scalar("select count(*)::int as n from public.reminder_logs where charge_id=$1", [charge]))!.n as number
+    const before = await active()
+
+    await actor()
+    expect((await scalar('select public.set_collection_archived($1,$2,true) as r', [ids.coach, col]))!.r).toMatchObject({ archived_at: expect.any(String) })
+    await expect(db.query('select public.set_collection_archived($1,$2,true)', [ids.otherCoach, col])).rejects.toThrow('FORBIDDEN')
+    await db.exec('reset role')
+    expect(await active()).toBe(before - 1)
+    await db.query('select private.scan_reminders()')
+    expect(await queuedFor()).toBe(0)
+    // The unpaid amount stays on the student's account.
+    expect((await scalar('select balance_minor from public.charge_balances where id=$1', [charge]))!.balance_minor).toBe('5000')
+
+    await actor()
+    expect((await scalar('select public.set_collection_archived($1,$2,false) as r', [ids.coach, col]))!.r).toMatchObject({ archived_at: null })
+    await db.exec('reset role')
+    expect(await active()).toBe(before)
+    await db.query('select private.scan_reminders()')
+    expect(await queuedFor()).toBeGreaterThan(0)
+    await db.query('delete from public.reminder_rules where id=$1', [rule])
+  })
+})

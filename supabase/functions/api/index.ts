@@ -63,6 +63,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'GET', pattern: ['collections'], handler: ctx => coach.listCollections(ctx) },
   { method: 'POST', pattern: ['collections'], handler: ctx => coach.createCollection(ctx) },
   { method: 'GET', pattern: ['collections', ':id'], handler: (ctx, p) => coach.getCollection(ctx, p.id) },
+  { method: 'PATCH', pattern: ['collections', ':id'], handler: (ctx, p) => coach.archiveCollection(ctx, p.id) },
   { method: 'GET', pattern: ['collections', ':id', 'payments'], handler: (ctx, p) => coach.collectionPayments(ctx, p.id) },
   { method: 'POST', pattern: ['collections', ':id', 'reminders'], handler: (ctx, p) => coach.collectionReminders(ctx, p.id) },
   { method: 'GET', pattern: ['reminder-rules'], handler: ctx => coach.listRules(ctx) },

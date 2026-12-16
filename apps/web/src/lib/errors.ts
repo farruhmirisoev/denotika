@@ -40,6 +40,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_INVITE: 'Havola eskirgan yoki noto‘g‘ri. Murabbiydan yangisini so‘rang.',
   INVALID_LOCAL_TIME: 'Vaqtni to‘g‘ri tanlang.',
   INVALID_TIMEZONE: 'Vaqt mintaqasi noto‘g‘ri.',
+  COLLECTION_ARCHIVED: 'Bu yig‘im arxivda. Eslatma yuborish uchun avval arxivdan chiqaring.',
   INVALID_TIME: 'Tugash vaqti boshlanishidan keyin bo‘lsin.',
   INVALID_RANGE: 'Sana oralig‘i noto‘g‘ri.',
   LESSON_CANCELLED: 'Dars bekor qilingan. Davomat belgilash uchun avval uni tiklang.',

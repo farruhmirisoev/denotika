@@ -6,7 +6,7 @@ import type { Collection, Group } from '@denotika/contracts'
 import { collectionInput, parseSom } from '@denotika/contracts'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Chip, DatePicker, Empty, ErrorState, Eyebrow, Field, IconButton, Input, ListSkeleton, Progress, Screen, Segmented, Select, Sheet } from '../ui.tsx'
+import { Button, Card, Chip, DatePicker, Empty, ErrorState, Eyebrow, Field, FilterChips, IconButton, Input, ListSkeleton, Progress, Screen, Segmented, Select, Sheet } from '../ui.tsx'
 import { COLLECTION_KINDS, formatDateDisplay } from '../lib/format.ts'
 import { formatSomCompact } from '../lib/money.ts'
 import { haptic } from '../lib/telegram.ts'
@@ -80,14 +80,27 @@ export function Collections() {
   useBack('/app/more')
   const { coachId } = useAuth()
   const [adding, setAdding] = useState(false)
+  const [tab, setTab] = useState<'open' | 'done' | 'archived'>('open')
   const list = useQuery({ queryKey: ['collections', coachId], queryFn: () => fetchAll<Collection>('/collections') })
   const items = list.data?.data ?? []
-  const open = items.filter(c => c.paid_count < c.student_count)
+  const isDone = (c: Collection) => c.student_count > 0 && c.paid_count >= c.student_count
+  const groups = {
+    open: items.filter(c => !c.archived_at && !isDone(c)),
+    done: items.filter(c => !c.archived_at && isDone(c)),
+    archived: items.filter(c => !!c.archived_at),
+  }
+  const open = groups.open
+  const shown = groups[tab]
+  const EMPTY = {
+    open: { title: 'Faol yig‘im yo‘q', hint: 'Hamma yig‘imlar to‘liq yig‘ilgan yoki arxivda.' },
+    done: { title: 'Yakunlangan yig‘im yo‘q', hint: 'To‘liq yig‘ilgan yig‘imlar shu yerda turadi.' },
+    archived: { title: 'Arxiv bo‘sh', hint: 'Keraksiz yig‘imni uning sahifasidan arxivlashingiz mumkin.' },
+  }[tab]
 
   return (
     <Screen
       title="Yig‘imlar"
-      subtitle={list.data ? `${items.length} ta · ${open.length} faol` : 'Turnir va imtihon to‘lovlari'}
+      subtitle={list.data ? `${items.length - groups.archived.length} ta · ${open.length} faol` : 'Turnir va imtihon to‘lovlari'}
       action={<IconButton label="Yig‘im qo‘shish" onClick={() => setAdding(true)}><Plus size={22} strokeWidth={2.8} /></IconButton>}
     >
       <Sheet open={adding} onClose={() => setAdding(false)} title="Yangi yig‘im">
@@ -97,12 +110,19 @@ export function Collections() {
       {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
       {list.data && items.length === 0 ? (
         <Empty title="Yig‘imlar yo‘q" hint="Turnir, imtihon yoki forma uchun bir martalik to‘lov yarating." action={<Button onClick={() => setAdding(true)}>Yaratish</Button>} />
-      ) : (
+      ) : list.data && (
+        <div className="space-y-3">
+        <FilterChips label="Yig‘imlar holati" value={tab} onChange={setTab} options={[
+          { id: 'open', label: 'Faol', count: groups.open.length },
+          { id: 'done', label: 'Yakunlangan', count: groups.done.length },
+          { id: 'archived', label: 'Arxiv', count: groups.archived.length },
+        ]} />
+        {shown.length === 0 ? <Empty title={EMPTY.title} hint={EMPTY.hint} /> : (
         <div className="space-y-2">
-          {items.map(collection => {
+          {shown.map(collection => {
             const total = BigInt(collection.total_minor)
             const collected = BigInt(collection.collected_minor)
-            const done = collection.student_count > 0 && collection.paid_count >= collection.student_count
+            const done = isDone(collection)
             return (
               <Link key={collection.id} to={`/app/collections/${collection.id}`} className="press block">
                 <Card className="space-y-3">
@@ -112,7 +132,7 @@ export function Collections() {
                       <p className="text-xs text-hint">{COLLECTION_KINDS[collection.kind] ?? 'Boshqa'} · {formatDateDisplay(collection.due_date)}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {done ? <Chip tone="success">Yig‘ildi</Chip> : <Chip tone="warning">{collection.paid_count}/{collection.student_count}</Chip>}
+                      {collection.archived_at ? <Chip>Arxivda</Chip> : done ? <Chip tone="success">Yig‘ildi</Chip> : <Chip tone="warning">{collection.paid_count}/{collection.student_count}</Chip>}
                       <ChevronRight size={16} className="text-hint" aria-hidden="true" />
                     </div>
                   </div>
@@ -125,6 +145,8 @@ export function Collections() {
               </Link>
             )
           })}
+        </div>
+        )}
         </div>
       )}
     </Screen>

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Bot, CalendarClock, Check, ChevronRight, Clock, Minus, Plus, X } from 'lucide-react'
 import type { Reminder, Rule, Student } from '@denotika/contracts'
 import { reminderRuleInput } from '@denotika/contracts'
@@ -8,7 +8,7 @@ import { previewReminder, REMINDER_VARIABLES } from '@denotika/contracts/reminde
 import { api, apiPage, fetchAll, idemKey } from '../lib/api.ts'
 import { errorCode } from '../lib/errors.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, ConfirmSheet, Empty, ErrorState, Field, IconButton, ListSkeleton, LoadMore, Progress, Screen, SectionTitle, Segmented, Sheet, Switch, Textarea, TimePicker } from '../ui.tsx'
+import { Button, Card, ConfirmSheet, Empty, ErrorState, Field, FilterChips, IconButton, ListSkeleton, LoadMore, Progress, Screen, SectionTitle, Segmented, Sheet, Switch, Textarea, TimePicker } from '../ui.tsx'
 import { formatInstant } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
@@ -135,6 +135,10 @@ export function Reminders() {
   const coachName = coaches.find(c => c.id === coachId)?.full_name ?? 'Murabbiy'
   const [editing, setEditing] = useState<Rule | 'new' | null>(null)
   const [onlyProblems, setOnlyProblems] = useState(false)
+  // Settings and history are separate tabs; ?tab=history opens the history directly.
+  const [params, setParams] = useSearchParams()
+  const tab: 'settings' | 'history' = params.get('tab') === 'history' ? 'history' : 'settings'
+  const setTab = (next: 'settings' | 'history') => setParams(next === 'history' ? { tab: 'history' } : {}, { replace: true })
 
   const rules = useQuery({ queryKey: ['rules', coachId], queryFn: () => fetchAll<Rule>('/reminder-rules') })
   const students = useQuery({ queryKey: ['students', coachId], queryFn: () => fetchAll<Student>('/students') })
@@ -164,14 +168,21 @@ export function Reminders() {
   const items = history.data?.pages.flatMap(p => p.data) ?? []
   const problem = (r: Reminder) => ['failed', 'blocked', 'unknown', 'unlinked'].includes(r.status)
   const shown = onlyProblems ? items.filter(problem) : items
+  const problems = items.filter(problem).length
   const sample = Object.fromEntries(REMINDER_VARIABLES.map(v => [v.key, v.key === 'coach_name' ? coachName : v.sample]))
 
   return (
     <Screen
       title="Eslatmalar"
       subtitle="Bot qarzdorlarning ota-onasiga o‘zi yozadi"
-      action={<IconButton label="Eslatma qo‘shish" onClick={() => setEditing('new')}><Plus size={22} strokeWidth={2.8} /></IconButton>}
+      action={tab === 'settings' ? <IconButton label="Eslatma qo‘shish" onClick={() => setEditing('new')}><Plus size={22} strokeWidth={2.8} /></IconButton> : undefined}
     >
+      <FilterChips label="Eslatmalar bo‘limi" value={tab} onChange={setTab} options={[
+        { id: 'settings', label: 'Sozlamalar' },
+        { id: 'history', label: problems > 0 ? `Tarix · ${problems} muammo` : 'Tarix' },
+      ]} />
+
+      {tab === 'settings' && <>
       <Card className="space-y-3.5">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-accent/12 text-accent" aria-hidden="true"><CalendarClock size={20} /></span>
@@ -221,12 +232,13 @@ export function Reminders() {
           </div>
         )}
       </section>
+      </>}
 
-      <section>
+      {tab === 'history' && <section>
         <SectionTitle action={items.some(problem) ? (
           <button type="button" onClick={() => { haptic('selection'); setOnlyProblems(v => !v) }} aria-pressed={onlyProblems}
-            className={`press rounded-full border px-3 py-1.5 text-xs font-semibold ${onlyProblems ? 'border-text bg-text text-bg' : 'border-border-strong bg-card text-[#b4bcc6]'}`}>
-            Faqat muammolilar
+            className={`press shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold ${onlyProblems ? 'border-text bg-text text-bg' : 'border-border-strong bg-card text-[#b4bcc6]'}`}>
+            Muammolilar
           </button>
         ) : undefined}>Yuborilganlar</SectionTitle>
         {history.isPending ? <ListSkeleton rows={3} /> : history.isError ? <ErrorState error={history.error} onRetry={() => void history.refetch()} /> : shown.length === 0 ? (
@@ -261,7 +273,7 @@ export function Reminders() {
             <LoadMore hasMore={history.hasNextPage} loading={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()} />
           </div>
         )}
-      </section>
+      </section>}
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Yangi eslatma' : 'Eslatmani tahrirlash'}>
         {editing !== null && <RuleForm key={editing === 'new' ? 'new' : editing.id} rule={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />}

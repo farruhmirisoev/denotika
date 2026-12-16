@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { BellRing, ChevronRight } from 'lucide-react'
+import { Archive, ArchiveRestore, BellRing, ChevronRight } from 'lucide-react'
 import type { Charge, Collection, Student } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Avatar, Button, Card, Chip, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, Progress, Screen, SectionTitle } from '../ui.tsx'
+import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, IconButton, Progress, Screen, SectionTitle } from '../ui.tsx'
 import { COLLECTION_KINDS, formatDateDisplay, formatInstant, todayISO } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
@@ -22,6 +22,7 @@ export function CollectionDetail() {
   useBack('/app/collections')
   const [filter, setFilter] = useState<Filter>('all')
   const [sent, setSent] = useState<{ queued: number; skipped: number } | null>(null)
+  const [confirmArchive, setConfirmArchive] = useState(false)
 
   const collection = useQuery({ queryKey: ['collection', coachId, id], queryFn: () => api<{ data: Collection }>('GET', `/collections/${id}`) })
   const charges = useQuery({ queryKey: ['charges', coachId, 'collection', id], queryFn: () => fetchAll<Charge>(`/charges?collection_id=${id}`) })
@@ -55,6 +56,17 @@ export function CollectionDetail() {
     onError: () => haptic('error'),
   })
 
+  const archive = useMutation({
+    mutationFn: (archived: boolean) => api('PATCH', `/collections/${id}`, { archived }),
+    onSuccess: () => {
+      haptic('success'); setConfirmArchive(false)
+      void queryClient.invalidateQueries({ queryKey: ['collection', coachId, id] })
+      void queryClient.invalidateQueries({ queryKey: ['collections', coachId] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', coachId] })
+    },
+    onError: () => haptic('error'),
+  })
+
   if (collection.isPending || charges.isPending) return <DetailSkeleton />
   if (collection.isError) return <Screen title="Yig‘im"><ErrorState error={collection.error} onRetry={() => void collection.refetch()} /></Screen>
   const data = collection.data.data
@@ -63,6 +75,7 @@ export function CollectionDetail() {
   const remaining = total - collected
   const overdue = data.due_date < todayISO()
   const unpaid = members.filter(m => m.status !== 'paid')
+  const unpaidCount = unpaid.length
   const unlinkedUnpaid = unpaid.filter(m => !m.linked).length
   const visible = members.filter(m => filter === 'all' || (filter === 'paid' ? m.status === 'paid' : m.status !== 'paid'))
   const filters: { id: Filter; label: string; count: number }[] = [
@@ -72,7 +85,35 @@ export function CollectionDetail() {
   ]
 
   return (
-    <Screen title={data.title} subtitle={`${COLLECTION_KINDS[data.kind] ?? 'Boshqa'} · har biridan ${formatSom(data.amount_minor)} so‘m`}>
+    <Screen
+      title={data.title}
+      subtitle={`${COLLECTION_KINDS[data.kind] ?? 'Boshqa'} · har biridan ${formatSom(data.amount_minor)} so‘m`}
+      action={data.archived_at ? undefined : <IconButton label="Arxivlash" tone="ghost" onClick={() => setConfirmArchive(true)}><Archive size={20} /></IconButton>}
+    >
+      {data.archived_at && (
+        <Card className="space-y-3 px-3.5 py-3.5">
+          <div className="flex items-start gap-3">
+            <Archive size={18} className="mt-0.5 shrink-0 text-hint" aria-hidden="true" />
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold">Arxivda · {formatInstant(data.archived_at)}</p>
+              <p className="text-xs text-hint">Avtomatik eslatmalar yuborilmaydi.</p>
+            </div>
+          </div>
+          <Button full variant="ghost" loading={archive.isPending} onClick={() => archive.mutate(false)}><ArchiveRestore size={16} aria-hidden="true" />Arxivdan qaytarish</Button>
+        </Card>
+      )}
+      <ConfirmSheet
+        open={confirmArchive}
+        title="Yig‘imni arxivlaysizmi?"
+        body={unpaidCount > 0
+          ? `${unpaidCount} ta o‘quvchi hali to‘lamagan. Ularning qarzi hisobida qoladi, lekin bot bu yig‘im bo‘yicha eslatma yubormaydi. Istalgan vaqt arxivdan qaytarish mumkin.`
+          : 'Yig‘im ro‘yxatdan arxivga o‘tadi. Istalgan vaqt qaytarish mumkin.'}
+        confirmLabel="Arxivlash"
+        loading={archive.isPending}
+        error={archive.error}
+        onConfirm={() => archive.mutate(true)}
+        onClose={() => setConfirmArchive(false)}
+      />
       <Card className="space-y-3.5 p-5">
         <div className="flex items-center justify-between gap-2">
           <Eyebrow>Yig‘ildi</Eyebrow>
@@ -88,7 +129,7 @@ export function CollectionDetail() {
         </div>
       </Card>
 
-      {unpaid.length > 0 && (
+      {unpaid.length > 0 && !data.archived_at && (
         <div className="space-y-2">
           <Button full variant="ghost" loading={remind.isPending} onClick={() => { setSent(null); remind.mutate() }}>
             <BellRing size={18} aria-hidden="true" />To‘lamaganlarga eslatma ({unpaid.length})

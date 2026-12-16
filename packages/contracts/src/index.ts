@@ -45,6 +45,7 @@ export const paymentInput = z.strictObject({
 }).refine(value => new Set(value.allocations.map(item => item.charge_id)).size === value.allocations.length, 'Duplicate charge')
 /** Sign-up needs a name only; every field is optional on later edits. */
 const profileText = z.string().trim().max(80)
+export const collectionArchiveInput = z.strictObject({ archived: z.boolean() })
 export const profileInput = z.strictObject({ full_name: name.optional(), city: profileText.optional(), sport: profileText.optional(), monthly_price_minor: money.optional(), timezone: timezone.optional() })
 export const reminderRuleInput = z.strictObject({ days_offset: z.number().int().min(-30).max(30), local_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), template: templateText, enabled: z.boolean().default(true) })
 /** "HH:MM", 24-hour. */
@@ -71,7 +72,7 @@ export type Student = { id: string; coach_id: string; full_name: string; phone: 
 export type Charge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection'; full_name?: string }
 export type Payment = { id: string; student_id: string; full_name: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null; reversal_reason?: string | null; titles?: string | null; group_ids?: string[] }
 export type PaymentTotals = { total_minor: string; count: number; cash_minor: string; card_minor: string; reversed_count: number }
-export type Collection = { id: string; title: string; kind: string; due_date: string; amount_minor: string; total_minor: string; collected_minor: string; student_count: number; paid_count: number }
+export type Collection = { id: string; title: string; kind: string; due_date: string; amount_minor: string; total_minor: string; collected_minor: string; student_count: number; paid_count: number; archived_at?: string | null }
 export type Reminder = { id: string; student_id: string; student_name: string; purpose?: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }
 export type Summary = { collected_minor: string; expected_minor: string; debt_minor: string; total_arrears_minor: string; debtor_count: number; student_count: number; paid_count: number; active_collections: number }
 export type Plan = { id: string; name: string; amount_minor: string; archived_at?: string | null }

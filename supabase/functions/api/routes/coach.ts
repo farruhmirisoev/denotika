@@ -1,6 +1,6 @@
 import {
   collectionInput, groupInput, groupMembersInput, inviteInput, manualReminderInput, paymentInput,
-  planInput, profileInput, reminderRuleInput, reversalInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
+  collectionArchiveInput, planInput, profileInput, reminderRuleInput, reversalInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
 } from '@denotika/contracts'
 import { adminDb, dbError, rpc, type Db } from '../../_shared/database.ts'
 import { AVATAR_BUCKET, AVATAR_URL_TTL, avatarPath, readImage } from '../../_shared/avatar.ts'
@@ -333,9 +333,18 @@ export async function collectionPayments(ctx: Ctx, id: string): Promise<Response
   if (error) dbError(error)
   return json({ data: data ?? [] }, ctx)
 }
+export async function archiveCollection(ctx: Ctx, id: string): Promise<Response> {
+  const data = collectionArchiveInput.parse(await readJson(ctx.request))
+  const { db } = await authed(ctx)
+  return json({ data: await rpc<Row>(db, 'set_collection_archived', { p_coach: coachId(ctx), p_collection: id, p_archived: data.archived }) }, ctx)
+}
 export async function collectionReminders(ctx: Ctx, id: string): Promise<Response> {
   const coach = coachId(ctx)
   const { db } = await authed(ctx)
+  const { data: col, error: colError } = await db.from('extra_collections').select('archived_at').eq('coach_id', coach).eq('id', id).maybeSingle()
+  if (colError) dbError(colError)
+  if (!col) throw new ApiError('NOT_FOUND', 404)
+  if ((col as { archived_at: string | null }).archived_at) throw new ApiError('COLLECTION_ARCHIVED', 409)
   const { data, error } = await db.from('collection_members').select('student_id,charge_id').eq('collection_id', id)
   if (error) dbError(error)
   let queued = 0
