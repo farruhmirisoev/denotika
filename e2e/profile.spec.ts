@@ -76,3 +76,23 @@ test('archives a student behind a confirmation', async ({ page, api }) => {
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText('Jasur Nazarov')
 })
+
+test('sets a birth date with day / month / year and shows the age', async ({ page, api }) => {
+  await page.goto(`/app/students/${JASUR}`)
+  await page.getByRole('button', { name: 'Tahrirlash' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Ma’lumotlarni tahrirlash' })
+  const birth = sheet.getByRole('group', { name: 'Tug‘ilgan sana' })
+  await birth.getByRole('button', { name: 'Kun' }).click()
+  await page.getByRole('dialog', { name: 'Kun' }).getByRole('option', { name: '31', exact: true }).click()
+  await birth.getByRole('button', { name: 'Oy' }).click()
+  await page.getByRole('dialog', { name: 'Oy' }).getByRole('option', { name: 'Fevral' }).click()
+  await birth.getByRole('button', { name: 'Yil' }).click()
+  await page.getByRole('dialog', { name: 'Yil' }).getByRole('option', { name: '2014' }).click()
+  await sheet.getByRole('button', { name: 'Saqlash' }).click()
+  await expect(sheet).toBeHidden()
+  // 31 Fevral is clamped to the last day of the month.
+  expect(api.last('PATCH', `/students/${JASUR}`)?.body).toMatchObject({ birth_date: '2014-02-28' })
+  const now = new Date()
+  const age = now.getFullYear() - 2014 - (now.getMonth() < 1 || (now.getMonth() === 1 && now.getDate() < 28) ? 1 : 0)
+  await expect(page.getByText(`${age} yosh`, { exact: false })).toBeVisible()
+})

@@ -417,3 +417,17 @@ describe('group places', () => {
     expect((await scalar('select count(*)::int as n from public.group_members where group_id=$1', [g]))!.n).toBe(2)
   })
 })
+describe('student birth date', () => {
+  it('is saved on create, shown in the summary and range-checked', async () => {
+    await db.exec('reset role')
+    const session = '50000000-0000-4000-8000-000000000083'
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values($1,$2,'s83','s83',now()+interval '1 hour',true)", [session, ids.user])
+    await asActor(ids.user, session)
+    const s = (await scalar('select public.create_student($1,$2,$3::jsonb) as r', [ids.coach, 'birth-key-0001', { full_name: 'Tug‘ilgan', parent_phone: '+998905555555', birth_date: '2014-03-05' }]))!.r as { id: string; birth_date: string }
+    expect(s.birth_date).toBe('2014-03-05')
+    expect((await scalar('select birth_date::text as d from public.student_summaries where id=$1', [s.id]))!.d).toBe('2014-03-05')
+    await db.exec('reset role')
+    await expect(db.query("update public.students set birth_date='1900-01-01' where id=$1", [s.id])).rejects.toThrow()
+    await db.query('update public.students set birth_date=null where id=$1', [s.id])
+  })
+})

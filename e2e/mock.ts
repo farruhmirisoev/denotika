@@ -19,7 +19,7 @@ const GROUP_U14 = uuid(12)
 const PLAN_ID = uuid(21)
 const COLLECTION_ID = uuid(401)
 
-type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null }
+type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null; birth_date?: string | null }
 type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' | 'refund'; collection_id?: string; written_off_minor?: string }
 type MRule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
 type MSlot = { id: string; group_id: string; weekday: number; starts_at: string; ends_at: string }
@@ -159,7 +159,7 @@ export class MockApi {
       next_due: '2027-01-08', group_name: s.group, plan_name: 'Oylik', connection_status: s.linked ? 'linked' : 'pending',
       student_status: 'unlinked', avatar_path: s.avatar ?? null, avatar_url: s.avatar ? `data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7` : null,
       last_paid_at: this.payments.find(p => p.student_id === s.id && !p.reversed_at)?.received_at ?? null,
-      credit_minor: (this.credit[s.id] ?? 0n).toString(), monthly_minor: som(450_000),
+      credit_minor: (this.credit[s.id] ?? 0n).toString(), monthly_minor: som(450_000), birth_date: s.birth_date ?? null,
     }
   }
 

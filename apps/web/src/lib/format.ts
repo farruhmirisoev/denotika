@@ -114,3 +114,10 @@ export function parseCapacity(text: string): number | null | undefined {
   if (!value) return null
   return /^\d{1,3}$/.test(value) && +value >= 1 && +value <= 500 ? +value : undefined
 }
+
+/** Whole years since an ISO birth date, as of today. */
+export function ageFrom(birth: string, today = todayISO()): number | null {
+  const b = parseISODate(birth); const t = parseISODate(today)
+  if (!b || !t) return null
+  return t.y - b.y - (t.m < b.m || (t.m === b.m && t.d < b.d) ? 1 : 0)
+}

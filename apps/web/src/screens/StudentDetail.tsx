@@ -12,8 +12,9 @@ import { invalidateMoney } from '../lib/queries.ts'
 import { REASON, STATUS, TONE_CLASS } from '../lib/reminderStatus.ts'
 import { useAuth } from '../session.tsx'
 import { ReverseSheet } from '../features/ReverseSheet.tsx'
+import { BirthDateField } from '../features/BirthDateField.tsx'
 import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, PaymentStatus, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
-import { currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
+import { ageFrom, currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
 import { ATTENDANCE, longDay, MARK_TONE, rateTone } from '../lib/schedule.ts'
 import { haptic, openTelegramLink } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
@@ -38,6 +39,7 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
   const [parentPhone, setParentPhone] = useState(formatPhone(student.parent_phone))
   const [relationship, setRelationship] = useState(student.relationship as 'mother' | 'father' | 'guardian')
   const [notes, setNotes] = useState(student.notes)
+  const [birthDate, setBirthDate] = useState(student.birth_date ?? '')
   const [error, setError] = useState<unknown>(null)
 
   const studentPhone = normalizePhone(phone)
@@ -49,11 +51,11 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
     mutationFn: () => {
       const parsed = studentPatchInput.safeParse({
         full_name: fullName.trim(), phone: studentPhone || null, telegram: telegram.trim() || null,
-        parent_name: parentName.trim(), parent_phone: parentPhoneValue, relationship, notes,
+        parent_name: parentName.trim(), parent_phone: parentPhoneValue, relationship, notes, birth_date: birthDate || null,
       })
       if (!parsed.success) {
         const field = String(parsed.error.issues[0]?.path[0] ?? '')
-        throw new Error(field === 'telegram' ? 'Telegram foydalanuvchi nomi noto‘g‘ri (masalan, @ali_boxing).' : field === 'full_name' ? 'Ismni kiriting (kamida 2 harf).' : 'Telefon raqamini tekshiring.')
+        throw new Error(field === 'telegram' ? 'Telegram foydalanuvchi nomi noto‘g‘ri (masalan, @ali_boxing).' : field === 'full_name' ? 'Ismni kiriting (kamida 2 harf).' : field === 'birth_date' ? 'Tug‘ilgan sana kelajakda bo‘lishi mumkin emas.' : 'Telefon raqamini tekshiring.')
       }
       return api('PATCH', `/students/${student.id}`, parsed.data)
     },
@@ -69,6 +71,7 @@ function EditStudent({ student, onDone, onArchive }: { student: Student; onDone:
   return (
     <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); save.mutate() }}>
       <Field label="Ism familiya"><Input value={fullName} onChange={e => setFullName(e.target.value)} /></Field>
+      <BirthDateField label="Tug‘ilgan sana" value={birthDate} onChange={setBirthDate} />
       <Eyebrow className="block pt-1">O‘quvchi</Eyebrow>
       <div className="grid grid-cols-2 gap-2.5">
         <Field label="Telefon"><Input inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!phoneOk} /></Field>
@@ -252,6 +255,8 @@ export function StudentDetail() {
   const parentLinked = data.connection_status === 'linked'
   const studentLinked = data.student_status === 'linked'
   const telegramUrl = data.telegram ? `https://t.me/${data.telegram}` : ''
+  const age = data.birth_date ? ageFrom(data.birth_date) : null
+  const birthdayToday = !!data.birth_date && data.birth_date.slice(5) === today.slice(5)
 
   return (
     <div className="safe-top min-h-full">
@@ -265,7 +270,8 @@ export function StudentDetail() {
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="display line-clamp-2 text-[1.5rem] leading-[1.05]">{data.full_name}</h1>
-            <p className="mt-1 truncate text-sm text-hint">{[data.group_name, data.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
+            <p className="mt-1 truncate text-sm text-hint">{[age !== null ? `${age} yosh` : '', data.group_name, data.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
+            {birthdayToday && <p className="mt-0.5 text-xs font-semibold text-accent">Bugun tug‘ilgan kuni!</p>}
           </div>
           <button type="button" aria-label="Tahrirlash" onClick={() => { haptic('light'); setEditOpen(true) }} className="press flex h-11 w-11 flex-none items-center justify-center rounded-2xl border border-border-strong bg-card">
             <Pencil size={18} aria-hidden="true" />

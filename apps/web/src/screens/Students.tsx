@@ -8,6 +8,7 @@ import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, DatePicker, Empty, ErrorState, Field, FilterChips, IconButton, Input, ListSkeleton, Screen, SearchField, Select, Sheet } from '../ui.tsx'
 import { groupSeats, normalizePhone, somInputValue } from '../lib/format.ts'
+import { BirthDateField } from '../features/BirthDateField.tsx'
 import { haptic } from '../lib/telegram.ts'
 import type { Student } from '@denotika/contracts'
 
@@ -15,6 +16,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
   const { coachId } = useAuth()
   const queryClient = useQueryClient()
   const [fullName, setFullName] = useState('')
+  const [birthDate, setBirthDate] = useState('')
   const [studentPhone, setStudentPhone] = useState('')
   const [parentPhone, setParentPhone] = useState('')
   const [parentName, setParentName] = useState('')
@@ -47,6 +49,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
         phone: normalizePhone(studentPhone) || null,
         parent_name: parentName.trim(), relationship,
         group_id: groupId || null,
+        ...(birthDate ? { birth_date: birthDate } : {}),
         ...(planId ? { plan_id: planId, amount_minor: planMinor, starts_on: startsOn } : {}),
       })
       if (!parsed.success) throw new Error('Ism, telefon raqamlari va reja ma’lumotlarini to‘g‘ri kiriting')
@@ -67,6 +70,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
         <Field label="O‘quvchi ismi">
           <Input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Jasur Nazarov" />
         </Field>
+        <BirthDateField label="Tug‘ilgan sana (ixtiyoriy)" value={birthDate} onChange={setBirthDate} />
         <Field label="Ota-ona telefoni">
           <Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" />
         </Field>
