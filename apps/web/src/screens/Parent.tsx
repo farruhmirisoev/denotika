@@ -4,7 +4,7 @@ import type { Charge, Payment, Student } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
 import { useRealtimeSync } from '../lib/realtime.ts'
 import { formatSom } from '@denotika/contracts/money'
-import { Avatar, Button, Card, Chip, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, Money, Screen, SectionTitle } from '../ui.tsx'
+import { Avatar, Button, Card, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, Money, PaymentStatus, Screen, SectionTitle } from '../ui.tsx'
 import { formatDateDisplay, formatInstant } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import { ParentAttendance } from '../features/ParentAttendance.tsx'
@@ -127,7 +127,7 @@ export function ParentView() {
                   <Money value={payment.amount_minor} className="font-semibold" />
                   <p className="text-xs text-hint">{formatInstant(payment.received_at)}</p>
                 </div>
-                {payment.reversed_at ? <Chip tone="danger">Bekor qilingan</Chip> : <Chip tone="success">Qabul qilindi</Chip>}
+                <PaymentStatus reversed={!!payment.reversed_at} />
               </Card>
             ))}
           </div>

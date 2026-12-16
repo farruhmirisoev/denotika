@@ -12,7 +12,7 @@ import { invalidateMoney } from '../lib/queries.ts'
 import { REASON, STATUS, TONE_CLASS } from '../lib/reminderStatus.ts'
 import { useAuth } from '../session.tsx'
 import { ReverseSheet } from '../features/ReverseSheet.tsx'
-import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
+import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, PaymentStatus, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
 import { currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
 import { ATTENDANCE, longDay, MARK_TONE, rateTone } from '../lib/schedule.ts'
 import { haptic, openTelegramLink } from '../lib/telegram.ts'
@@ -359,7 +359,7 @@ export function StudentDetail() {
                       {!payment.reversed_at && BigInt(payment.credit_minor ?? '0') > 0n && <p className="truncate text-xs text-accent">{formatSom(payment.credit_minor ?? '0')} so‘m balansda</p>}
                       {payment.reversal_reason && <p className="truncate text-xs text-danger">Sabab: {payment.reversal_reason}</p>}
                     </div>
-                    {payment.reversed_at ? <Chip tone="danger">Bekor qilingan</Chip>
+                    {payment.reversed_at ? <PaymentStatus reversed />
                       : <Button variant="ghost" onClick={() => setReversing(payment)}>Bekor qilish</Button>}
                   </Card>
                 ))}

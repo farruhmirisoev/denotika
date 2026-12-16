@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type InputHTMLAttributes, type ReactNode } from 'react'
-import { Search as SearchIcon } from 'lucide-react'
+import { Check, Search as SearchIcon, Undo2 } from 'lucide-react'
 import { formatSom } from '@denotika/contracts/money'
 import { haptic } from './lib/telegram.ts'
 import { errorMessage } from './lib/errors.ts'
@@ -101,6 +101,18 @@ export function Progress({ value, tone = 'accent', className = '' }: { value: nu
     <div className={`h-2 overflow-hidden rounded-full bg-surface ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)}>
       <div className={`bar-fill h-full rounded-full ${tone === 'flare' ? 'bg-flare' : 'bg-accent'}`} style={{ width: `${pct * 100}%` }} />
     </div>
+  )
+}
+
+/** Compact payment state for list rows: an icon with an accessible name (and a
+ * tooltip) instead of a wide chip. The row's strikethrough and reason line carry the detail. */
+export function PaymentStatus({ reversed }: { reversed: boolean }) {
+  const label = reversed ? 'Bekor qilingan' : 'Qabul qilindi'
+  return (
+    <span role="img" aria-label={label} title={label}
+      className={`flex h-9 w-9 flex-none items-center justify-center rounded-full ${reversed ? 'bg-danger/14 text-danger' : 'bg-accent/14 text-accent'}`}>
+      {reversed ? <Undo2 size={17} strokeWidth={2.4} aria-hidden="true" /> : <Check size={17} strokeWidth={2.6} aria-hidden="true" />}
+    </span>
   )
 }
 

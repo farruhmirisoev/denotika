@@ -156,7 +156,7 @@ test.describe('payments', () => {
     expect(api.last('POST', /\/payments\/.+\/reversal$/)).toBeUndefined()
     await confirm.getByRole('button', { name: 'Summa xato kiritilgan' }).click()
     await confirm.getByRole('button', { name: 'Bekor qilish' }).click()
-    await expect(page.getByText('Bekor qilingan')).toBeVisible()
+    await expect(page.getByRole('img', { name: 'Bekor qilingan' })).toBeVisible()
     expect(api.last('POST', /\/payments\/.+\/reversal$/)?.body).toEqual({ reason: 'Summa xato kiritilgan' })
     await expect(page.getByText('Muddati o‘tgan', { exact: true }).first()).toBeVisible()
   })
