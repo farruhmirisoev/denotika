@@ -191,7 +191,7 @@ export async function listGroups(ctx: Ctx): Promise<Response> {
 export async function createGroup(ctx: Ctx): Promise<Response> {
   const data = groupInput.parse(await readJson(ctx.request))
   const { db } = await authed(ctx)
-  const { error } = await db.from('groups').insert({ coach_id: coachId(ctx), name: data.name, description: data.description })
+  const { error } = await db.from('groups').insert({ coach_id: coachId(ctx), name: data.name, description: data.description, capacity: data.capacity ?? null })
   if (error) dbError(error)
   return json({ ok: true }, ctx, 201)
 }

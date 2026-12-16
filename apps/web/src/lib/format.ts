@@ -100,3 +100,17 @@ export const RELATIONSHIPS: Record<string, string> = { mother: 'Ona', father: 'O
 export function coachDetails(coach: { sport?: string; city?: string }): string {
   return [coach.sport, coach.city].map(value => value?.trim()).filter(Boolean).join(' · ')
 }
+
+/** "8 / 12 · 4 bo‘sh o‘rin" style group fill; null when the group has no limit. */
+export function groupSeats(count: number, capacity?: number | null): { label: string; free: number; full: boolean } | null {
+  if (!capacity) return null
+  const free = capacity - count
+  return { free, full: free <= 0, label: free > 0 ? `${count} / ${capacity} · ${free} bo‘sh o‘rin` : free === 0 ? `${count} / ${capacity} · to‘lgan` : `${count} / ${capacity} · ${-free} ortiqcha` }
+}
+
+/** Places field: empty means no limit. Returns undefined when the text is not a valid number. */
+export function parseCapacity(text: string): number | null | undefined {
+  const value = text.trim()
+  if (!value) return null
+  return /^\d{1,3}$/.test(value) && +value >= 1 && +value <= 500 ? +value : undefined
+}

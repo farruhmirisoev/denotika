@@ -104,6 +104,16 @@ export function Progress({ value, tone = 'accent', className = '' }: { value: nu
   )
 }
 
+/** Group fill: bar plus "8 / 12 · 4 bo‘sh o‘rin". Flare when full. */
+export function SeatBar({ count, capacity, label, full }: { count: number; capacity: number; label: string; full: boolean }) {
+  return (
+    <div className="space-y-1.5">
+      <Progress value={count / capacity} tone={full ? 'flare' : 'accent'} />
+      <p className={`text-xs ${full ? 'text-warning' : 'text-hint'}`}>{label}</p>
+    </div>
+  )
+}
+
 /** Segmented control (radio group) for 2–4 short options. */
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (value: T) => void; options: { value: T; label: string }[]; label: string }) {
   return (

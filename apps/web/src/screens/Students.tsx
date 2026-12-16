@@ -7,7 +7,7 @@ import { formatSom } from '@denotika/contracts/money'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, DatePicker, Empty, ErrorState, Field, FilterChips, IconButton, Input, ListSkeleton, Screen, SearchField, Select, Sheet } from '../ui.tsx'
-import { normalizePhone, somInputValue } from '../lib/format.ts'
+import { groupSeats, normalizePhone, somInputValue } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import type { Student } from '@denotika/contracts'
 
@@ -27,6 +27,8 @@ function AddStudent({ onDone }: { onDone: () => void }) {
 
   const plans = useQuery({ queryKey: ['plans', coachId], queryFn: () => fetchAll<Plan>('/plans') })
   const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => fetchAll<Group>('/groups') })
+  const picked = groups.data?.data.find(g => g.id === groupId)
+  const pickedFull = picked?.capacity && (picked.student_count ?? 0) >= picked.capacity ? `${picked.student_count}/${picked.capacity}` : ''
 
   const pickPlan = (id: string) => {
     setPlanId(id)
@@ -80,8 +82,12 @@ function AddStudent({ onDone }: { onDone: () => void }) {
         </Field>
         <Field label="Guruh (ixtiyoriy)">
           <Select value={groupId} onChange={setGroupId} title="Guruh" placeholder="Guruhsiz"
-            options={[{ value: '', label: 'Guruhsiz' }, ...(groups.data?.data ?? []).map(g => ({ value: g.id, label: g.name }))]} />
+            options={[{ value: '', label: 'Guruhsiz' }, ...(groups.data?.data ?? []).map(g => {
+              const seats = groupSeats(g.student_count ?? 0, g.capacity)
+              return { value: g.id, label: seats ? `${g.name} · ${seats.full ? 'to‘lgan' : `${seats.free} bo‘sh`}` : g.name }
+            })]} />
         </Field>
+        {pickedFull && <p className="-mt-1 rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">Guruh to‘lgan ({pickedFull}). Baribir qo‘shiladi.</p>}
         <Field label="Reja (ixtiyoriy)">
           <Select value={planId} onChange={pickPlan} title="Reja" placeholder="Rejasiz"
             options={[{ value: '', label: 'Rejasiz' }, ...(plans.data?.data ?? []).map(p => ({ value: p.id, label: p.name }))]} />

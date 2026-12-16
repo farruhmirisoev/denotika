@@ -191,6 +191,7 @@ export class MockApi {
   }
 
   collectionArchivedAt: string | null = null
+  capacity: Record<string, number | null> = { [GROUP_U12]: 3 }
   collectionDto() {
     const members = this.charges.filter(c => c.collection_id === COLLECTION_ID)
     const total = members.reduce((sum, c) => sum + BigInt(c.amount_minor), 0n)
@@ -269,8 +270,8 @@ export class MockApi {
         return ok({ data: { id } }, 201)
       }
       case 'GET /groups': return ok({ data: [
-        { id: GROUP_U12, name: 'U-12', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U12).length, schedule: this.groupSlots(GROUP_U12) },
-        { id: GROUP_U14, name: 'U-14', description: '', student_count: this.students.filter(s => s.group_id === GROUP_U14).length, schedule: this.groupSlots(GROUP_U14) },
+        { id: GROUP_U12, name: 'U-12', description: '', capacity: this.capacity[GROUP_U12] ?? null, student_count: this.students.filter(s => s.group_id === GROUP_U12).length, schedule: this.groupSlots(GROUP_U12) },
+        { id: GROUP_U14, name: 'U-14', description: '', capacity: this.capacity[GROUP_U14] ?? null, student_count: this.students.filter(s => s.group_id === GROUP_U14).length, schedule: this.groupSlots(GROUP_U14) },
       ] })
       case 'GET /plans': return ok({ data: [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
       case 'GET /payments': return ok({ data: this.filteredPayments(query) })
@@ -432,7 +433,16 @@ export class MockApi {
       }
       return ok({ data: this.paymentDto(payment) })
     }
-    if (method === 'GET' && (m = path.match(/^\/groups\/([^/]+)$/))) return ok({ data: { id: m[1], name: m[1] === GROUP_U12 ? 'U-12' : 'U-14', description: '' } })
+    if (method === 'GET' && (m = path.match(/^\/groups\/([^/]+)$/))) return ok({ data: { id: m[1], name: m[1] === GROUP_U12 ? 'U-12' : 'U-14', description: '', capacity: this.capacity[m[1]] ?? null } })
+    if (method === 'PATCH' && (m = path.match(/^\/groups\/([^/]+)$/))) { if (body && 'capacity' in body) this.capacity[m[1]] = body.capacity as number | null; return ok({ ok: true }) }
+    if (method === 'PUT' && (m = path.match(/^\/groups\/([^/]+)\/members$/))) {
+      const ids = (body?.student_ids ?? []) as string[]
+      for (const s of this.students) {
+        if (ids.includes(s.id)) { s.group_id = m[1]; s.group = m[1] === GROUP_U12 ? 'U-12' : 'U-14' }
+        else if (s.group_id === m[1]) { s.group_id = null; s.group = '' }
+      }
+      return ok({ ok: true })
+    }
     if (method === 'GET' && (m = path.match(/^\/groups\/([^/]+)\/members$/))) return ok({ data: this.students.filter(s => s.group_id === m![1]).map(s => s.id) })
     if (method === 'GET' && (m = path.match(/^\/me\/students\/([^/]+)\/charges$/))) return ok({ data: this.charges.filter(c => c.student_id === m![1]) })
     if (method === 'GET' && (m = path.match(/^\/me\/students\/([^/]+)\/attendance$/))) return ok({ data: this.attendanceFor(m[1], query.get('month') ?? localISO().slice(0, 7)) })

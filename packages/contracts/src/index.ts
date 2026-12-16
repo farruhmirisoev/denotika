@@ -6,7 +6,8 @@ export const calendarDate = z.iso.date()
 export const name = z.string().trim().min(2).max(120)
 export const timezone = z.string().max(80).refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false } })
 export const planInput = z.strictObject({ name, amount_minor: money })
-export const groupInput = z.strictObject({ name, description: z.string().max(500).default('') })
+/** capacity: optional number of places (null clears it); a soft limit, never enforced. */
+export const groupInput = z.strictObject({ name, description: z.string().max(500).default(''), capacity: z.number().int().min(1).max(500).nullable().optional() })
 export const groupMembersInput = z.strictObject({ student_ids: z.array(uuid).max(500) })
 export const subscriptionInput = z.strictObject({ student_id: uuid, plan_id: uuid, amount_minor: money, starts_on: calendarDate })
 export const inviteInput = z.strictObject({ student_id: uuid, role: z.enum(['parent', 'student']), expected_phone: phone })
@@ -83,7 +84,7 @@ export type Collection = { id: string; title: string; kind: string; due_date: st
 export type Reminder = { id: string; student_id: string; student_name: string; purpose?: string; status: string; created_at: string; sent_at: string | null; reason: string | null; recipient_label: string }
 export type Summary = { collected_minor: string; expected_minor: string; debt_minor: string; total_arrears_minor: string; debtor_count: number; student_count: number; paid_count: number; active_collections: number }
 export type Plan = { id: string; name: string; amount_minor: string; archived_at?: string | null }
-export type Group = { id: string; name: string; description: string; student_count?: number; schedule?: ScheduleSlot[] }
+export type Group = { id: string; name: string; description: string; capacity?: number | null; student_count?: number; schedule?: ScheduleSlot[] }
 export type ScheduleSlot = { weekday: number; starts_at: string; ends_at: string }
 export type AttendanceStatus = z.infer<typeof attendanceStatus>
 export type LessonInput = z.infer<typeof lessonInput>

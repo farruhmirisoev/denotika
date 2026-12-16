@@ -403,3 +403,17 @@ describe('student balance (prepaid credit)', () => {
     expect(await summary()).toMatchObject({ balance_minor: '0', credit_minor: '150000' })
   })
 })
+describe('group places', () => {
+  it('stores an optional 1–500 capacity without enforcing it', async () => {
+    await db.exec('reset role')
+    const g = (await scalar("insert into public.groups(coach_id,name,capacity) values($1,'Kichik',1) returning id", [ids.coach]))!.id
+    await expect(db.query('update public.groups set capacity=0 where id=$1', [g])).rejects.toThrow()
+    await expect(db.query('update public.groups set capacity=501 where id=$1', [g])).rejects.toThrow()
+    await db.query('update public.groups set capacity=null where id=$1', [g])
+    await db.query('update public.groups set capacity=1 where id=$1', [g])
+    // Soft limit: a second member is still accepted.
+    const s2 = (await scalar("insert into public.students(coach_id,full_name,parent_phone) values($1,'Ortiqcha','+998904444444') returning id", [ids.coach]))!.id
+    await db.query('insert into public.group_members(coach_id,group_id,student_id) values($1,$2,$3),($1,$2,$4)', [ids.coach, g, ids.student, s2])
+    expect((await scalar('select count(*)::int as n from public.group_members where group_id=$1', [g]))!.n).toBe(2)
+  })
+})

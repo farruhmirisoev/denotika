@@ -5,10 +5,11 @@ import { Check } from 'lucide-react'
 import { groupInput, type Group, type Student } from '@denotika/contracts'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
-import { Avatar, Button, Card, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Field, Input, Screen, SectionTitle, Sheet } from '../ui.tsx'
+import { Avatar, Button, Card, ConfirmSheet, SeatBar, DetailSkeleton, Empty, ErrorState, Field, Input, Screen, SectionTitle, Sheet } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 import { GroupSchedule } from '../features/ScheduleEditor.tsx'
+import { groupSeats, parseCapacity } from '../lib/format.ts'
 
 export function GroupDetail() {
   const { id = '' } = useParams()
@@ -17,7 +18,8 @@ export function GroupDetail() {
   const queryClient = useQueryClient()
   useBack('/app/groups')
 
-  const [draft, setDraft] = useState<{ name: string; description: string } | null>(null)
+  const [draft, setDraft] = useState<{ name: string; description: string; capacity: string } | null>(null)
+  const [overfull, setOverfull] = useState(false)
   const [picking, setPicking] = useState(false)
   const [members, setMembers] = useState<string[]>([])
   const [error, setError] = useState<unknown>(null)
@@ -30,6 +32,8 @@ export function GroupDetail() {
   // Unedited fields fall back to server data; edits live in a local draft.
   const name = draft?.name ?? group.data?.data.name ?? ''
   const description = draft?.description ?? group.data?.data.description ?? ''
+  const capacityText = draft?.capacity ?? (group.data?.data.capacity ? String(group.data.data.capacity) : '')
+  const edit = (patch: Partial<{ name: string; description: string; capacity: string }>) => setDraft({ name, description, capacity: capacityText, ...patch })
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['group', coachId, id] })
@@ -40,7 +44,9 @@ export function GroupDetail() {
 
   const save = useMutation({
     mutationFn: () => {
-      const parsed = groupInput.safeParse({ name: name.trim(), description: description.trim() })
+      const places = parseCapacity(capacityText)
+      if (places === undefined) throw new Error('O‘rinlar soni 1 dan 500 gacha bo‘lsin.')
+      const parsed = groupInput.safeParse({ name: name.trim(), description: description.trim(), capacity: places })
       if (!parsed.success) throw new Error('Guruh nomini to‘g‘ri kiriting')
       return api('PATCH', `/groups/${id}`, parsed.data)
     },
@@ -50,7 +56,7 @@ export function GroupDetail() {
 
   const saveMembers = useMutation({
     mutationFn: () => api('PUT', `/groups/${id}/members`, { student_ids: members }, idemKey()),
-    onSuccess: () => { haptic('success'); setPicking(false); invalidate() },
+    onSuccess: () => { haptic('success'); setPicking(false); setOverfull(false); invalidate() },
     onError: e => { setError(e); haptic('error') },
   })
 
@@ -70,16 +76,24 @@ export function GroupDetail() {
     setMembers(prev => prev.includes(studentId) ? prev.filter(x => x !== studentId) : [...prev, studentId])
   }
   const openPicker = () => { setMembers(currentMembers); setPicking(true) }
+  const capacity = group.data?.data.capacity ?? null
+  const seats = groupSeats(currentMembers.length, capacity)
+  const pickedSeats = groupSeats(members.length, capacity)
+  // Warn only when this save grows a group past its places; shrinking an overfull group is fine.
+  const submitMembers = () => pickedSeats && pickedSeats.free < 0 && members.length > currentMembers.length ? setOverfull(true) : saveMembers.mutate()
 
   return (
     <Screen title={group.data?.data.name ?? 'Guruh'} subtitle={`${currentMembers.length} o‘quvchi`}>
       <Card>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); save.mutate() }}>
           <Field label="Guruh nomi">
-            <Input value={name} onChange={e => setDraft({ name: e.target.value, description })} />
+            <Input value={name} onChange={e => edit({ name: e.target.value })} />
           </Field>
           <Field label="Izoh">
-            <Input value={description} onChange={e => setDraft({ name, description: e.target.value })} placeholder="Masalan: boshlang‘ichlar" />
+            <Input value={description} onChange={e => edit({ description: e.target.value })} placeholder="Masalan: boshlang‘ichlar" />
+          </Field>
+          <Field label="O‘rinlar soni" hint="Bo‘sh qoldirsangiz — cheklovsiz.">
+            <Input inputMode="numeric" value={capacityText} onChange={e => edit({ capacity: e.target.value })} placeholder="Cheklovsiz" />
           </Field>
           <Button type="submit" full loading={save.isPending} disabled={name.trim().length < 2}>Saqlash</Button>
         </form>
@@ -91,6 +105,7 @@ export function GroupDetail() {
         <SectionTitle action={<Button variant="ghost" onClick={openPicker}>Tahrirlash</Button>}>
           A’zolar
         </SectionTitle>
+        {seats && <div className="mb-3"><SeatBar count={currentMembers.length} capacity={capacity!} label={seats.label} full={seats.full} /></div>}
         {currentMembers.length === 0 ? (
           <Empty title="A’zolar yo‘q" hint="O‘quvchilarni guruhga qo‘shing." action={<Button onClick={openPicker}>Qo‘shish</Button>} />
         ) : (
@@ -129,10 +144,22 @@ export function GroupDetail() {
             </button>
           ))}
         </div>
-        <div className="mt-3">
-          <Button full loading={saveMembers.isPending} onClick={() => saveMembers.mutate()}>Saqlash ({members.length})</Button>
+        <div className="mt-3 space-y-2">
+          {pickedSeats && <p className={`text-center text-xs ${pickedSeats.free < 0 ? 'text-warning' : 'text-hint'}`}>{pickedSeats.label}</p>}
+          <Button full loading={saveMembers.isPending} onClick={submitMembers}>Saqlash ({members.length})</Button>
         </div>
       </Sheet>
+
+      <ConfirmSheet
+        open={overfull}
+        onClose={() => setOverfull(false)}
+        title="Guruh to‘lgan"
+        body={`Guruhda ${capacity ?? 0} ta o‘rin bor, siz ${members.length} ta o‘quvchi tanladingiz. Baribir saqlaysizmi?`}
+        confirmLabel="Baribir saqlash"
+        loading={saveMembers.isPending}
+        error={saveMembers.error}
+        onConfirm={() => saveMembers.mutate()}
+      />
     </Screen>
   )
 }

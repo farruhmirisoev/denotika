@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Bell, ChevronRight } from 'lucide-react'
-import type { Summary } from '@denotika/contracts'
+import { Bell, ChevronRight, Users } from 'lucide-react'
+import type { Group, Summary } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
-import { api, type Page } from '../lib/api.ts'
+import { api, fetchAll, type Page } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Avatar, Card, Chip, DashboardSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, ListSkeleton, LogoTile, Progress, Screen, SectionTitle } from '../ui.tsx'
 import { formatSomCompact } from '../lib/money.ts'
@@ -27,6 +27,10 @@ export function Dashboard() {
     queryKey: ['debtors', coachId],
     queryFn: () => api<Page<Debtor>>('GET', '/dashboard/debtors'),
   })
+
+  // Shared cache with the Guruhlar screen; only groups with a place limit and room left.
+  const groups = useQuery({ queryKey: ['groups', coachId], queryFn: () => fetchAll<Group>('/groups') })
+  const open = (groups.data?.data ?? []).filter(g => g.capacity && (g.student_count ?? 0) < g.capacity)
 
   if (summary.isPending) return <DashboardSkeleton />
   if (summary.isError) return <Screen title="Bosh sahifa"><ErrorState error={summary.error} onRetry={() => void summary.refetch()} /></Screen>
@@ -99,6 +103,19 @@ export function Dashboard() {
               </Card>
             </Link>
           </div>
+
+          {open.length > 0 && (
+            <Link to="/app/groups" className="press block" aria-label="Bo‘sh o‘rinlar">
+              <Card className="flex items-center gap-3 px-3.5 py-3">
+                <Users size={18} className="shrink-0 text-accent" aria-hidden="true" />
+                <p className="min-w-0 flex-1 truncate text-sm">
+                  <span className="text-hint">Bo‘sh o‘rinlar: </span>
+                  {open.map(g => `${g.name} · ${g.capacity! - (g.student_count ?? 0)}`).join(', ')}
+                </p>
+                <ChevronRight size={16} className="shrink-0 text-hint" aria-hidden="true" />
+              </Card>
+            </Link>
+          )}
 
           <section>
             <SectionTitle action={data && data.active_collections > 0
