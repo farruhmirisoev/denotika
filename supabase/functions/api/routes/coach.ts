@@ -55,7 +55,13 @@ async function one(ctx: Ctx, view: string, coach: string, id: string): Promise<R
 
 export async function getProfile(ctx: Ctx): Promise<Response> {
   const coach = coachId(ctx)
-  return one(ctx, 'coach_profiles', coach, coach)
+  // coach_profiles is keyed by the coach's own id (it has no coach_id column);
+  // the view runs as the caller, so RLS on coaches still applies.
+  const { db } = await authed(ctx)
+  const { data, error } = await db.from('coach_profiles').select('*').eq('id', coach).maybeSingle()
+  if (error) dbError(error)
+  if (!data) throw new ApiError('NOT_FOUND', 404)
+  return json({ data }, ctx)
 }
 export async function patchProfile(ctx: Ctx): Promise<Response> {
   const data = profileInput.parse(await readJson(ctx.request))
