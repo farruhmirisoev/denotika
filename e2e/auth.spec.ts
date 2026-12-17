@@ -48,6 +48,22 @@ test.describe('onboarding', () => {
     await expect(page.getByText('Sardor Karimov')).toBeVisible()
     expect(api.last('PATCH', '/profile')?.body).toEqual({ full_name: 'Sardor Karimov', timezone: 'Asia/Tashkent' })
   })
+
+  test('explains the app and lists first steps on an empty dashboard', async ({ page, api }) => {
+    api.blank = true
+    api.students = []
+    await page.goto('/')
+    await expect(page.getByText('Oylik to‘lovlar va qarzlar')).toBeVisible()
+    await page.getByRole('button', { name: 'Boshlash' }).click()
+
+    const steps = page.getByRole('region', { name: 'Boshlash uchun' })
+    await expect(steps.getByText('0 / 4')).toBeVisible()
+    await expect(steps.getByRole('link')).toHaveText([/Guruh yarating/, /Dars vaqtini belgilang/, /Oylik narxni kiriting/, /O‘quvchi qo‘shing/])
+    // No students yet: no misleading "all paid on time".
+    await expect(page.getByText('Qarzdorlar yo‘q')).toHaveCount(0)
+    await steps.getByRole('link', { name: /Guruh yarating/ }).click()
+    await expect(page).toHaveURL(/\/app\/groups$/)
+  })
 })
 
 test('coach edits name, city and sport from Ko‘proq', async ({ page, api }) => {

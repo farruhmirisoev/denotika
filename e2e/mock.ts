@@ -48,6 +48,8 @@ export class MockApi {
   linkStatus: 'pending' | 'active' = 'pending'
   onboarded = false
   private seq = 1000
+  /** A coach who has set nothing up yet: no groups, plans or students. */
+  blank = false
 
   students: MStudent[] = [
     { id: uuid(101), full_name: 'Jasur Nazarov', group: 'U-12', group_id: GROUP_U12, parent_phone: '+998901234567', parent_name: 'Nodira', linked: false, sex: 'male', joined_on: '2025-09-01' },
@@ -289,11 +291,11 @@ export class MockApi {
         this.students.push({ id, full_name: String(body?.full_name), group: groupName, group_id: (body?.group_id as string | null) ?? null, parent_phone: String(body?.parent_phone), parent_name: String(body?.parent_name ?? ''), linked: false })
         return ok({ data: { id } }, 201)
       }
-      case 'GET /groups': return ok({ data: [
+      case 'GET /groups': return ok({ data: this.blank ? [] : [
         { id: GROUP_U12, name: 'U-12', description: '', capacity: this.capacity[GROUP_U12] ?? null, student_count: this.students.filter(s => s.group_id === GROUP_U12).length, schedule: this.groupSlots(GROUP_U12) },
         { id: GROUP_U14, name: 'U-14', description: '', capacity: this.capacity[GROUP_U14] ?? null, student_count: this.students.filter(s => s.group_id === GROUP_U14).length, schedule: this.groupSlots(GROUP_U14) },
       ] })
-      case 'GET /plans': return ok({ data: [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
+      case 'GET /plans': return ok({ data: this.blank ? [] : [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
       case 'GET /payments': return ok({ data: this.filteredPayments(query) })
       case 'GET /payments/totals': {
         const rows = this.filteredPayments(query)

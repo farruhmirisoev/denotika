@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { BellRing, CalendarCheck, Wallet } from 'lucide-react'
 import { profileInput } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
@@ -9,7 +10,13 @@ import { errorMessage } from '../lib/errors.ts'
 
 // First-run coach sign-up: a name only, pre-filled from Telegram. City and sport
 // live in the profile (Ko‘proq) and prices in Rejalar, so nothing else is asked
-// here. Saving creates the coach's first context and the app switches to it.
+// here. Three lines say what the app does. Saving creates the coach's first context and the app switches to it.
+const FEATURES = [
+  { icon: CalendarCheck, text: 'Guruhlar, jadval va davomat' },
+  { icon: Wallet, text: 'Oylik to‘lovlar va qarzlar' },
+  { icon: BellRing, text: 'Ota-onalarga eslatma Telegram orqali' },
+]
+
 export function Onboarding() {
   const { firstName, refresh } = useAuth()
   const [fullName, setFullName] = useState(() => telegramName() || firstName)
@@ -28,6 +35,15 @@ export function Onboarding() {
   return (
     <Screen title="Xush kelibsiz" subtitle="Bir qadam qoldi">
       <div className="flex justify-center py-3"><Logo size={88} animated label="Denotika" /></div>
+      <p className="text-center text-sm text-hint">Sport murabbiylari uchun ilova</p>
+      <ul className="my-4 space-y-2.5">
+        {FEATURES.map(({ icon: Icon, text }) => (
+          <li key={text} className="flex items-center gap-3 text-sm">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent" aria-hidden="true"><Icon size={18} /></span>
+            {text}
+          </li>
+        ))}
+      </ul>
       <Card>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); setFormError(''); save.mutate() }}>
           <Field label="Ismingiz" hint="Ota-onalarga boradigan xabarlarda ko‘rinadi. Keyin o‘zgartirish mumkin.">

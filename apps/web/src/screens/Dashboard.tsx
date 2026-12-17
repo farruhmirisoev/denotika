@@ -9,6 +9,7 @@ import { Avatar, Card, Chip, DashboardSkeleton, Empty, ErrorState, Eyebrow, Hero
 import { formatSomCompact } from '../lib/money.ts'
 import { coachDetails, formatDateDisplay } from '../lib/format.ts'
 import { TodayCard } from '../features/TodayCard.tsx'
+import { FirstSteps } from '../features/FirstSteps.tsx'
 
 // Intl has no reliable Uzbek month names in every WebView, so spell them out.
 const UZ_MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
@@ -78,6 +79,8 @@ export function Dashboard() {
             </div>
           </Card>
 
+          <FirstSteps studentCount={students} />
+
           <TodayCard />
 
           <div className="grid grid-cols-2 gap-3">
@@ -119,7 +122,7 @@ export function Dashboard() {
             </Link>
           )}
 
-          <section>
+          {students > 0 && <section>
             <SectionTitle action={data && data.active_collections > 0
               ? <Link to="/app/collections"><Chip tone="warning">{data.active_collections} faol yig‘im</Chip></Link>
               : undefined}
@@ -145,7 +148,7 @@ export function Dashboard() {
                 ))}
               </div>
             )}
-          </section>
+          </section>}
         </div>
       </div>
     </div>
