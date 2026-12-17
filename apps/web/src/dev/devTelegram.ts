@@ -47,16 +47,18 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: Partial<CSSSty
 
 function pickUser(): Promise<string> {
   return new Promise(resolve => {
-    const wrap = el('div', { position: 'fixed', inset: '0', background: '#0a0b0d', color: '#f4f5f7', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '12px', padding: '24px', fontFamily: 'system-ui, sans-serif', zIndex: '2147483647' })
-    wrap.append(el('p', { margin: '0', fontSize: '12px', letterSpacing: '0.12em', color: '#c8ff2e' }, 'LOCAL DEV'))
-    wrap.append(el('h1', { margin: '0 0 8px', fontSize: '22px' }, 'Kim sifatida kirasiz?'))
+    const wrap = el('div', { position: 'fixed', inset: '0', background: '#0a0b0d', color: '#f4f5f7', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', padding: '24px', overflowY: 'auto', fontFamily: 'system-ui, sans-serif', zIndex: '2147483647' })
+    const column = el('div', { width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '12px' })
+    column.append(el('p', { margin: '0', fontSize: '12px', letterSpacing: '0.12em', color: '#c8ff2e' }, 'LOCAL DEV'))
+    column.append(el('h1', { margin: '0 0 8px', fontSize: '22px' }, 'Kim sifatida kirasiz?'))
     for (const [key, user] of Object.entries(USERS)) {
-      const button = el('button', { textAlign: 'left', padding: '14px 16px', borderRadius: '14px', border: '1px solid #2a2e35', background: '#15171b', color: 'inherit', font: 'inherit', cursor: 'pointer' })
+      const button = el('button', { width: '100%', boxSizing: 'border-box', textAlign: 'left', padding: '14px 16px', borderRadius: '14px', border: '1px solid #2a2e35', background: '#15171b', color: 'inherit', font: 'inherit', cursor: 'pointer' })
       button.append(el('div', { fontWeight: '600', fontSize: '16px' }, user.label), el('div', { fontSize: '13px', color: '#8b929c', marginTop: '2px' }, user.hint))
       button.onclick = () => { wrap.remove(); resolve(key) }
-      wrap.append(button)
+      column.append(button)
     }
-    wrap.append(el('p', { margin: '8px 0 0', fontSize: '12px', color: '#8b929c' }, 'Ma’lumotlarni boshlang‘ich holatga qaytarish: npm run dev:reset'))
+    column.append(el('p', { margin: '8px 0 0', fontSize: '12px', color: '#8b929c' }, 'Ma’lumotlarni boshlang‘ich holatga qaytarish: npm run dev:reset'))
+    wrap.append(column)
     document.body.append(wrap)
   })
 }
