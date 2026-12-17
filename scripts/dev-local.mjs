@@ -12,6 +12,7 @@
 // secret token, so nothing here works against it.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +23,17 @@ const WEB_PORT = 5173
 const mode = process.argv[2] ?? 'start'
 
 if (mode === 'stop') process.exit(supa(['stop'], { stdio: 'inherit' }).status ?? 1)
+
+if (mode === 'start') {
+  const busy = await new Promise(done => {
+    const socket = connect(WEB_PORT, 'localhost', () => { socket.destroy(); done(true) })
+    socket.on('error', () => done(false))
+  })
+  if (busy) {
+    console.error(`Something is already running on http://localhost:${WEB_PORT} (another dev:local?). Stop it first.`)
+    process.exit(1)
+  }
+}
 
 if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
   console.error('Docker is not running. Start OrbStack (or Docker Desktop) and try again.')
