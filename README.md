@@ -29,6 +29,31 @@ npm run check               # typecheck + unit tests + production build
 npm run test:edge           # Deno edge-function tests
 ```
 
+### Run the whole app in a browser (local Supabase)
+
+Needs Docker (OrbStack or Docker Desktop) running and Supabase CLI 3.1 or newer (older CLIs
+ignore `supabase/config.jsonc`). No Telegram, no hosted project. Local ports are 544xx
+(54321 is often taken, e.g. by CleanMyMac):
+
+```bash
+npm run dev:local     # local Supabase + api + web; opens http://localhost:5173
+npm run dev:reset     # back to the sample data in supabase/seed.sql
+npm run dev:stop      # stop the containers
+```
+
+The page asks who to sign in as: the test coach (groups, students, payments,
+lessons), the test parent (two linked children) or a new user (try sign-up).
+A small "DEV" bar on top switches user and stands in for Telegram's back button.
+`?dev_as=coach` skips the question; `?startapp=<token>` opens an invite link.
+
+How sign-in works locally: the api runs with a made-up bot token, and the dev
+page signs Telegram-style initData with that same token, so the api checks it
+exactly as in production. The hosted api uses the real, secret token, so this
+cannot sign anyone in there, and the dev page is left out of production builds.
+Things only Telegram can do (sharing a phone number, bot messages to parents)
+don't happen locally: messages fail and show in the reminder history.
+Database UI (Studio): http://127.0.0.1:54423
+
 Database tests run against in-memory PGlite (no Docker needed):
 
 ```bash
@@ -89,6 +114,5 @@ The following require real infrastructure and are explicit pre-production gates:
   Realtime invalidation observed in an actual Mini App session.
 - Browser e2e (`npm run test:e2e`) against a deployed staging frontend + API.
 
-Local Docker / Supabase start is unavailable in this environment (OrbStack volume
-`/Volumes/Orbstack` is inaccessible), so these gates must be run in CI/staging before any
-production claim.
+`npm run dev:local` now runs the database, Realtime, cron and the api locally, so most of
+this can be tried there first; the Telegram parts still need a real bot and staging.

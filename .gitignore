@@ -13,3 +13,4 @@ supabase/.temp/
 supabase/.branches/
 .DS_Store
 .worktrees/
+supabase/signing_keys.json
