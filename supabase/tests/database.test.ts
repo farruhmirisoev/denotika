@@ -485,3 +485,21 @@ describe('student status: pause, stop, restart and time trained', () => {
     expect((await db.query('select id from public.student_status_events where student_id=$1', [R])).rows).toHaveLength(0)
   })
 })
+describe('dashboard paid count', () => {
+  it('counts only this month’s monthly fees, not collections', async () => {
+    await db.exec('reset role')
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values('50000000-0000-4000-8000-000000000091',$1,'s91','s91',now()+interval '1 hour',true)", [ids.user])
+    const actor = () => asActor(ids.user, '50000000-0000-4000-8000-000000000091')
+    const S = (await scalar("insert into public.students(coach_id,full_name,parent_phone) values($1,'Oylik test','+998900000099') returning id", [ids.coach]))!.id as string
+    const summary = async () => { await actor(); const r = (await scalar('select public.dashboard_summary($1,current_date) as r', [ids.coach]))!.r as { billed_count: number; paid_count: number }; await db.exec('reset role'); return r }
+    const before = await summary()
+    const fee = (await scalar("insert into public.charges(coach_id,student_id,kind,title,amount_minor,due_date) values($1,$2,'subscription','Oylik',5000,date_trunc('month',current_date)::date) returning id", [ids.coach, S]))!.id as string
+    // An unpaid tournament fee does not make the student "unpaid" for the month.
+    await db.query("insert into public.charges(coach_id,student_id,kind,title,amount_minor,due_date) values($1,$2,'collection','Turnir',3000,current_date)", [ids.coach, S])
+    expect(await summary()).toMatchObject({ billed_count: before.billed_count + 1, paid_count: before.paid_count })
+    await actor()
+    await db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'monthly-paid-1', JSON.stringify({ method: 'cash', allocations: [{ charge_id: fee, amount_minor: '5000' }] })])
+    await db.exec('reset role')
+    expect(await summary()).toMatchObject({ billed_count: before.billed_count + 1, paid_count: before.paid_count + 1 })
+  })
+})

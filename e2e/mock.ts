@@ -276,7 +276,7 @@ export class MockApi {
         const arrears = balances.reduce((sum, b) => sum + b, 0n)
         return ok({ data: {
           collected_minor: collected.toString(), expected_minor: som(1_200_000), debt_minor: arrears.toString(), total_arrears_minor: arrears.toString(),
-          debtor_count: balances.filter(b => b > 0n).length, student_count: this.students.length,
+          debtor_count: balances.filter(b => b > 0n).length, student_count: this.students.length, billed_count: this.students.length,
           paid_count: balances.filter(b => b === 0n).length, active_collections: 1,
         } })
       }

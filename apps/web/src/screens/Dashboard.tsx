@@ -37,6 +37,8 @@ export function Dashboard() {
 
   const data = summary.data?.data
   const students = data?.student_count ?? 0
+  // Students with a monthly fee due this month (older servers: all students).
+  const billed = data?.billed_count ?? students
   const paid = data?.paid_count ?? 0
   const debtorsCount = data?.debtor_count ?? 0
   const month = UZ_MONTHS[new Date().getMonth()]
@@ -68,9 +70,9 @@ export function Dashboard() {
             <div className="relative space-y-3">
               <Eyebrow>{month} · yig‘ildi</Eyebrow>
               <HeroAmount minor={data?.collected_minor ?? '0'} tone="accent" />
-              <Progress value={students ? paid / students : 0} />
+              <Progress value={billed ? paid / billed : 0} />
               <div className="flex justify-between gap-2 text-xs text-hint">
-                <span><b className="text-text">{paid}</b> / {students} to‘lagan</span>
+                <span><b className="text-text">{paid}</b> / {billed} to‘lagan</span>
                 <span>Bu oy qoldi: <b className="text-text">{formatSomCompact((BigInt(data?.expected_minor ?? '0') + BigInt(data?.debt_minor ?? '0')).toString())}</b> so‘m</span>
               </div>
             </div>
