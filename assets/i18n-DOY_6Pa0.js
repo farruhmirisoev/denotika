@@ -1,1 +1,0 @@
-export{i as startLanguage}from"./i18n-DJtLKmrJ.js";
