@@ -1,1 +1,0 @@
-import{c as e}from"./chunk-Z7SQORRT-B7tKHGf4.js";import{jt as t}from"./ui-BF7izQIe.js";function n(n){let r=e(),i=()=>{(window.history.state?.idx??0)>0?r(-1):r(n)};return t(i),i}export{n as t};
