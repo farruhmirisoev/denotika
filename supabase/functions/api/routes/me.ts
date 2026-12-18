@@ -26,7 +26,7 @@ export async function myStudent(ctx: Ctx, id: string): Promise<Response> {
 }
 export async function myCharges(ctx: Ctx, id: string): Promise<Response> {
   const { db } = await authed(ctx)
-  const { data, error } = await db.from('charge_balances').select('*').eq('student_id', id).order('due_date', { ascending: true }).limit(200)
+  const { data, error } = await db.from('charge_balances').select('*').eq('student_id', id).is('cancelled_at', null).order('due_date', { ascending: true }).limit(200)
   if (error) dbError(error)
   return json({ data: data ?? [] }, ctx)
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, BellRing, ChevronRight } from 'lucide-react'
 import type { Charge, Collection, Student } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
@@ -8,6 +8,8 @@ import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroAmount, IconButton, Progress, Screen, SectionTitle } from '../ui.tsx'
 import { COLLECTION_KINDS, formatDateDisplay, formatInstant, todayISO } from '../lib/format.ts'
+import { invalidateMoney } from '../lib/queries.ts'
+import { getsMessages } from '../lib/students.ts'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 import { t } from '../lib/i18n.ts'
@@ -24,6 +26,8 @@ export function CollectionDetail() {
   const [filter, setFilter] = useState<Filter>('all')
   const [sent, setSent] = useState<{ queued: number; skipped: number } | null>(null)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const navigate = useNavigate()
 
   const collection = useQuery({ queryKey: ['collection', coachId, id], queryFn: () => api<{ data: Collection }>('GET', `/collections/${id}`) })
   const charges = useQuery({ queryKey: ['charges', coachId, 'collection', id], queryFn: () => fetchAll<Charge>(`/charges?collection_id=${id}`) })
@@ -31,7 +35,7 @@ export function CollectionDetail() {
   const students = useQuery({ queryKey: ['students', coachId], queryFn: () => fetchAll<Student>('/students') })
 
   const members = useMemo<Member[]>(() => {
-    const linked = new Map((students.data?.data ?? []).map(s => [s.id, s.connection_status === 'linked']))
+    const linked = new Map((students.data?.data ?? []).map(s => [s.id, getsMessages(s)]))
     const lastPaid = new Map<string, string>()
     for (const p of payments.data?.data ?? []) {
       if (p.reversed_at) continue
@@ -65,6 +69,12 @@ export function CollectionDetail() {
       void queryClient.invalidateQueries({ queryKey: ['collections', coachId] })
       void queryClient.invalidateQueries({ queryKey: ['dashboard', coachId] })
     },
+    onError: () => haptic('error'),
+  })
+
+  const cancel = useMutation({
+    mutationFn: () => api('DELETE', `/collections/${id}`),
+    onSuccess: () => { haptic('success'); void navigate('/app/collections', { replace: true }); invalidateMoney(queryClient, coachId) },
     onError: () => haptic('error'),
   })
 
@@ -192,6 +202,20 @@ export function CollectionDetail() {
           </div>
         )}
       </section>
+
+      {collected === 0n && (
+        <Button full variant="ghost" onClick={() => { cancel.reset(); setConfirmCancel(true) }}>{t('Yig‘imni bekor qilish')}</Button>
+      )}
+      <ConfirmSheet
+        open={confirmCancel}
+        onClose={() => setConfirmCancel(false)}
+        title={t('Yig‘imni bekor qilasizmi?')}
+        body={t('Hali hech kim to‘lamagan. Yig‘im va undagi hamma qarzlar o‘chadi. Buni qaytarib bo‘lmaydi.')}
+        confirmLabel={t('Bekor qilish')}
+        loading={cancel.isPending}
+        error={cancel.error}
+        onConfirm={() => cancel.mutate()}
+      />
     </Screen>
   )
 }

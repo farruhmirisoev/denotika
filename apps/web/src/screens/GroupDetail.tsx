@@ -129,7 +129,7 @@ export function GroupDetail() {
         open={confirmArchive}
         onClose={() => setConfirmArchive(false)}
         title={t('Guruhni arxivlash')}
-        body={t('“{name}” ro‘yxatdan olib tashlanadi. O‘quvchilar va ularning to‘lovlari saqlanib qoladi.', { name: group.data?.data.name ?? '' })}
+        body={t('“{name}” ro‘yxatdan olib tashlanadi. O‘quvchilar va ularning to‘lovlari saqlanib qoladi. Guruhni arxivdan qaytarish mumkin.', { name: group.data?.data.name ?? '' })}
         confirmLabel={t('Arxivlash')}
         loading={archive.isPending}
         error={error}

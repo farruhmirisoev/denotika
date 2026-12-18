@@ -112,6 +112,47 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     await db.query('update public.student_access set revoked_at=null where user_id=$1', [ids.parent])
     await asActor()
   })
+  it('lets a student have no parent phone and unlinks one role at a time', async () => {
+    await asActor()
+    const S = ((await scalar('select public.create_student($1,$2,$3::jsonb) as r', [ids.coach, 'no-parent-0001', { full_name: 'Katta yoshli', phone: '+998901234001' }]))!.r as { id: string }).id
+    expect((await scalar('select parent_phone from public.students where id=$1', [S]))!.parent_phone).toBeNull()
+    await expect(db.query('select public.create_invitation($1,$2,$3,$4,$5)', [ids.coach, S, 'parent', '+998901234002', 'no-phone-hash'])).rejects.toThrow('PHONE_MISMATCH')
+    await db.query("update public.students set parent_phone='+998901234002' where id=$1", [S])
+    const link = async (role: string, phone: string, telegram: number, hash: string, update: number) => {
+      await asActor()
+      await db.query('select public.create_invitation($1,$2,$3,$4,$5)', [ids.coach, S, role, phone, hash])
+      await db.exec('reset role')
+      await db.query('select public.apply_telegram_update($1,$2,$3,$4,$5,$6,$7)', [update, telegram, role, telegram, phone, true, hash])
+    }
+    const linked = async () => {
+      await db.exec('reset role')
+      return (await db.query<{ role: string }>('select role from public.student_access where student_id=$1 and revoked_at is null order by role', [S])).rows.map(row => row.role)
+    }
+    await link('parent', '+998901234002', 8101, 'unlink-parent-1', 8101)
+    await link('student', '+998901234001', 8102, 'unlink-student-1', 8102)
+    expect(await linked()).toEqual(['parent', 'student'])
+    await asActor()
+    await db.query('select public.create_invitation($1,$2,$3,$4,$5)', [ids.coach, S, 'parent', '+998901234002', 'unlink-open'])
+    await db.query("select public.unlink_contact($1,$2,'parent')", [ids.coach, S])
+    expect(await linked()).toEqual(['student'])
+    // The invite that was still open no longer works; a new one links the same number again.
+    expect((await scalar('select private.redeem_invite((select id from public.app_users where telegram_id=8101),$1) as r', ['unlink-open']))!.r).toMatchObject({ ok: false, code: 'INVALID_INVITE' })
+    await link('parent', '+998901234002', 8101, 'unlink-parent-2', 8103)
+    expect(await linked()).toEqual(['parent', 'student'])
+    // Changing or clearing a number unlinks only that person.
+    await asActor()
+    await db.query("update public.students set phone='+998901234003' where id=$1", [S])
+    expect(await linked()).toEqual(['parent'])
+    await asActor()
+    await db.query('update public.students set parent_phone=null where id=$1', [S])
+    expect(await linked()).toEqual([])
+    await asActor()
+    await expect(db.query("select public.unlink_contact($1,$2,'coach')", [ids.coach, S])).rejects.toThrow('INVALID_INPUT')
+    await expect(db.query("select public.unlink_contact($1,$2,'parent')", [ids.otherCoach, ids.otherStudent])).rejects.toThrow('FORBIDDEN')
+    await db.exec('reset role')
+    await db.query('update public.students set archived_at=now() where id=$1', [S])
+    await asActor()
+  })
   it('preserves monthly anchors and changes only unissued subscription prices', async () => {
     const plan = (await scalar('insert into public.membership_plans(coach_id,name,amount_minor) values($1,$2,10000) returning id', [ids.coach, 'Monthly']))!.id
     const sub = (await scalar('select public.start_subscription($1,$2::jsonb) as result', [ids.coach, { student_id: ids.student, plan_id: plan, amount_minor: '10000', starts_on: '2026-01-31' }]))!.result as { id: string }
@@ -517,6 +558,153 @@ describe('dashboard paid count', () => {
     for (const fn of ['set_language(uuid,text)', 'touch_language(bigint,text)']) {
       expect((await scalar(`select has_function_privilege('authenticated','public.${fn}','execute') as allowed`))!.allowed).toBe(false)
     }
+  })
+})
+
+describe('undo', () => {
+  const actor = () => asActor(ids.user, '50000000-0000-4000-8000-000000000091')
+  beforeAll(actor)
+  const rpc = async <T = Record<string, unknown>>(name: string, args: unknown[]) => (await scalar(`select public.${name}(${args.map((_, i) => `$${i + 1}`).join(',')}) as r`, args))!.r as T
+  const balance = async (charge: string) => (await scalar('select balance_minor,written_off_minor,from_credit_minor,cancelled_at from public.charge_balances where id=$1', [charge]))!
+  const credit = async (student: string) => (await scalar('select credit_minor from public.student_summaries where id=$1', [student]))!.credit_minor
+  const today = () => shifted(0)
+  const shifted = (days: number) => asOwner(async () => (await scalar('select (private.local_today($1)+$2::int)::text as d', [ids.coach, days]))!.d as string)
+  const asOwner = async <T>(work: () => Promise<T>) => { await db.exec('reset role'); const result = await work(); await actor(); return result }
+  let n = 0
+  const student = async (data: Record<string, unknown> = {}) => (await rpc<{ id: string }>('create_student', [ids.coach, `undo-student-${++n}`, { full_name: `Undo ${n}`, joined_on: '2026-01-01', ...data }])).id
+  const pay = (allocations: unknown[], extra: Record<string, unknown> = {}) => rpc<{ id: string }>('record_payment', [ids.coach, `undo-payment-${++n}`, { method: 'cash', allocations, ...extra }])
+  const collection = async (student_ids: string[], amount_minor = '1000') => (await rpc<{ id: string }>('create_collection', [ids.coach, `undo-collection-${++n}`, { title: `Undo ${n}`, kind: 'other', amount_minor, due_date: '2026-12-30', audience: { type: 'selected', student_ids } }])).id
+  const chargeOf = async (col: string, s: string) => (await scalar('select charge_id from public.collection_members where collection_id=$1 and student_id=$2', [col, s]))!.charge_id as string
+  const plan = async (amount = 3000) => (await scalar('insert into public.membership_plans(coach_id,name,amount_minor) values($1,$2,$3) returning id', [ids.coach, `Undo plan ${++n}`, amount]))!.id as string
+  const monthly = async (s: string) => (await asOwner(() => db.query<{ id: string; period: number; due: string }>('select id,period,due_date::text as due from public.charges where student_id=$1 and kind=$2 order by period', [s, 'subscription']))).rows
+
+  it('brings a forgiven debt back, keeping what was paid', async () => {
+    await actor()
+    const s = await student(); const c = await chargeOf(await collection([s]), s)
+    await pay([{ charge_id: c, amount_minor: '400' }])
+    await rpc('write_off_charge', [ids.coach, c, ''])
+    expect(await balance(c)).toMatchObject({ balance_minor: '0', written_off_minor: '600' })
+    await rpc('undo_charge', [ids.coach, c, 'write_off'])
+    expect(await balance(c)).toMatchObject({ balance_minor: '600', written_off_minor: '0' })
+    await expect(rpc('undo_charge', [ids.coach, c, 'write_off'])).rejects.toThrow('INVALID_STATE')
+  })
+  it('returns only the part that came from the balance', async () => {
+    const s = await student(); const c = await chargeOf(await collection([s]), s)
+    await pay([{ charge_id: c, amount_minor: '300' }], { student_id: s, credit_minor: '500' })
+    await rpc('pay_charge_from_credit', [ids.coach, c])
+    expect(await balance(c)).toMatchObject({ balance_minor: '200', from_credit_minor: '500' })
+    await rpc('undo_charge', [ids.coach, c, 'credit'])
+    expect(await balance(c)).toMatchObject({ balance_minor: '700', from_credit_minor: '0' })
+    expect(await credit(s)).toBe('500')
+    await expect(rpc('undo_charge', [ids.coach, c, 'credit'])).rejects.toThrow('INVALID_STATE')
+  })
+  it('cancels a refund: the money is on the balance again', async () => {
+    const s = await student()
+    await pay([], { student_id: s, credit_minor: '900' })
+    const refund = (await rpc<{ id: string }>('refund_credit', [ids.coach, s, `undo-refund-${++n}`, { amount_minor: '700', method: 'cash' }])).id
+    expect(await credit(s)).toBe('200')
+    await expect(rpc('undo_charge', [ids.coach, refund, 'write_off'])).rejects.toThrow('INVALID_ACTION')
+    await rpc('undo_charge', [ids.coach, refund, 'refund'])
+    expect(await credit(s)).toBe('900')
+    expect(await balance(refund)).toMatchObject({ balance_minor: '0', cancelled_at: expect.anything() })
+    await expect(rpc('undo_charge', [ids.coach, refund, 'refund'])).rejects.toThrow('INVALID_STATE')
+  })
+  it('undoes a stop: plan, released month and its money are back', async () => {
+    const s = await student({ plan_id: await plan(), amount_minor: '3000', starts_on: await today() })
+    const [first] = await monthly(s)
+    await pay([{ charge_id: first.id, amount_minor: '1000' }])
+    await rpc('stop_student', [ids.coach, s, await shifted(-1), 'xato'])
+    expect(await balance(first.id)).toMatchObject({ balance_minor: '0', written_off_minor: '3000' })
+    expect(await credit(s)).toBe('1000')
+    const back = await rpc<{ status: string; monthly_minor: string; credit_minor: string; balance_minor: string }>('undo_status', [ids.coach, s])
+    expect(back).toMatchObject({ status: 'active', monthly_minor: '3000', credit_minor: '0', balance_minor: '2000', stopped_reason: null })
+    expect((await db.query('select 1 from public.student_status_events where student_id=$1', [s])).rows).toEqual([])
+    await expect(rpc('undo_status', [ids.coach, s])).rejects.toThrow('INVALID_STATE')
+  })
+  it('undoes a stop, then the pause before it, and bills the months the pause skipped', async () => {
+    const s = await student({ plan_id: await plan(), amount_minor: '3000', starts_on: await shifted(-100) })
+    await asOwner(() => db.query('select private.generate_subscription_charges()'))
+    const before = await monthly(s)
+    expect(before.length).toBeGreaterThanOrEqual(4)
+    // Billing that had not caught up yet: the last month is skipped by the pause instead of issued.
+    const last = before[before.length - 1]
+    await asOwner(async () => { await db.query('delete from public.reminder_logs where charge_id=$1', [last.id]); await db.query('delete from public.charges where id=$1', [last.id]); await db.query('update public.subscriptions set next_period=$2 where student_id=$1', [s, last.period]) })
+    const from = before[before.length - 2].due
+    await rpc('pause_student', [ids.coach, s, from, ''])
+    await asOwner(() => db.query('select private.generate_subscription_charges()'))
+    expect((await monthly(s)).length).toBe(before.length - 1)
+    await rpc('stop_student', [ids.coach, s, await today(), ''])
+    expect(await rpc('undo_status', [ids.coach, s])).toMatchObject({ status: 'paused', paused_on: from })
+    expect(await rpc('undo_status', [ids.coach, s])).toMatchObject({ status: 'active', paused_on: null })
+    await asOwner(() => db.query('select private.generate_subscription_charges()'))
+    const after = await monthly(s)
+    expect(after.map(row => row.due)).toEqual(before.map(row => row.due))
+    for (const row of after) expect((await balance(row.id)).balance_minor).toBe('3000')
+  })
+  it('does not undo an old change or one already resumed', async () => {
+    const s = await student()
+    await rpc('pause_student', [ids.coach, s, await today(), ''])
+    await asOwner(() => db.query("update public.student_status_events set created_at=now()-interval '31 days' where student_id=$1", [s]))
+    await expect(rpc('undo_status', [ids.coach, s])).rejects.toThrow('INVALID_STATE')
+    await rpc('resume_student', [ids.coach, s, await today()])
+    await expect(rpc('undo_status', [ids.coach, s])).rejects.toThrow('INVALID_STATE')
+  })
+  it('cancels a collection nobody paid, and refuses once money is on it', async () => {
+    const a = await student(), b = await student(); const col = await collection([a, b]); const c = await chargeOf(col, a)
+    const paid = await pay([{ charge_id: c, amount_minor: '100' }])
+    await expect(rpc('cancel_collection', [ids.coach, col])).rejects.toThrow('COLLECTION_PAID')
+    await rpc('reverse_payment', [ids.coach, paid.id, `undo-reverse-${++n}`, 'xato'])
+    await rpc('cancel_collection', [ids.coach, col])
+    expect(await scalar('select balance_minor from public.student_summaries where id=$1', [b])).toEqual({ balance_minor: '0' })
+    expect((await db.query('select 1 from public.collection_summaries where id=$1', [col])).rows).toEqual([])
+    await expect(rpc('set_collection_archived', [ids.coach, col, false])).rejects.toThrow('NOT_FOUND')
+    await expect(rpc('undo_charge', [ids.coach, c, 'write_off'])).rejects.toThrow('INVALID_STATE')
+  })
+  it('fixes a wrong monthly price on unpaid months only when asked', async () => {
+    const s = await student({ plan_id: await plan(), amount_minor: '3000', starts_on: await shifted(-40) })
+    await asOwner(() => db.query('select private.generate_subscription_charges()'))
+    const [first, second] = await monthly(s)
+    await pay([{ charge_id: first.id, amount_minor: '100' }])
+    const sub = (await scalar('select id from public.subscriptions where student_id=$1', [s]))!.id
+    await rpc('update_subscription', [ids.coach, sub, { amount_minor: '4000' }])
+    expect((await balance(second.id)).balance_minor).toBe('3000')
+    await rpc('update_subscription', [ids.coach, sub, { amount_minor: '5000', reprice_unpaid: true }])
+    expect((await balance(first.id)).balance_minor).toBe('2900')
+    expect((await balance(second.id)).balance_minor).toBe('5000')
+  })
+  it('deletes a mistaken student completely, but never one with a payment', async () => {
+    const s = await student({ plan_id: await plan(), amount_minor: '3000', starts_on: await today(), parent_phone: '+998901239999' })
+    await collection([s])
+    await rpc('pause_student', [ids.coach, s, await today(), ''])
+    await rpc('create_invitation', [ids.coach, s, 'parent', '+998901239999', 'undo-delete-invite'])
+    await expect(rpc('delete_student', [ids.otherCoach, s])).rejects.toThrow('FORBIDDEN')
+    await rpc('delete_student', [ids.coach, s])
+    expect((await db.query('select 1 from public.students where id=$1', [s])).rows).toEqual([])
+    const paid = await student()
+    await pay([], { student_id: paid, credit_minor: '100' })
+    await expect(rpc('delete_student', [ids.coach, paid])).rejects.toThrow('STUDENT_HAS_HISTORY')
+  })
+  it('messages the linked student when no parent is linked', async () => {
+    const s = await student({ phone: '+998901237001', parent_phone: '+998901237002' })
+    const link = async (role: string, phone: string, telegram: number) => {
+      await rpc('create_invitation', [ids.coach, s, role, phone, `undo-link-${role}`])
+      return asOwner(async () => (await scalar('select public.apply_telegram_update($1,$2,$3,$4,$5,$6,$7) as r', [telegram, telegram, role, telegram, phone, true, `undo-link-${role}`]))!.r)
+    }
+    const recipients = () => asOwner(async () => (await db.query<{ t: string }>('select u.telegram_id::text as t from private.message_recipients($1,$2) r join public.app_users u on u.id=r', [ids.coach, s])).rows.map(row => row.t))
+    // Missed while nobody was linked, sent once the student is.
+    await collection([s])
+    expect(await link('student', '+998901237001', 8201)).toMatchObject({ invite: { ok: true, role: 'student' } })
+    expect(await recipients()).toEqual(['8201'])
+    const logs = (await db.query<{ status: string; recipient_label: string }>("select status,recipient_label from public.reminder_history where student_id=$1 and status='queued'", [s])).rows
+    expect(logs).toEqual([{ status: 'queued', recipient_label: 'O‘quvchi' }])
+    const ready = await asOwner(async () => {
+      const lease = '70000000-0000-4000-8000-0000000000aa'
+      const row = (await scalar("update public.reminder_logs set lease_id=$2,lease_until=now()+interval '1 minute' where student_id=$1 and status='queued' returning id", [s, lease]))!
+      return (await scalar('select public.prepare_reminder($1,$2) as r', [row.id, lease]))!.r
+    })
+    expect(ready).toMatchObject({ ready: true, chat_id: '8201' })
+    expect(await link('parent', '+998901237002', 8202)).toMatchObject({ invite: { ok: true, role: 'parent' } })
+    expect(await recipients()).toEqual(['8202'])
   })
 })
 

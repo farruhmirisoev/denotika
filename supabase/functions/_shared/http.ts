@@ -41,7 +41,7 @@ export function errorResponse(error: unknown, headers: Headers, requestId: strin
   else if (error instanceof ApiError) { code = error.code; status = error.status }
   else if (error instanceof Error && /^[A-Z_]+$/.test(error.message)) {
     code = error.message
-    status = /AUTH|SESSION/.test(code) ? 401 : code === 'FORBIDDEN' ? 403 : /NOT_FOUND/.test(code) ? 404 : /CONFLICT|REVERSED/.test(code) ? 409 : /RATE|RESEND/.test(code) ? 429 : 400
+    status = /AUTH|SESSION/.test(code) ? 401 : code === 'FORBIDDEN' ? 403 : /NOT_FOUND/.test(code) ? 404 : /CONFLICT|REVERSED|COLLECTION_PAID|HAS_HISTORY/.test(code) ? 409 : /RATE|RESEND/.test(code) ? 429 : 400
   }
   if (status >= 500) console.error(JSON.stringify({ event: 'request_failed', request_id: requestId, code }))
   return new Response(JSON.stringify({ error: { code, message: code }, request_id: requestId }), { status, headers })

@@ -11,7 +11,7 @@ import { groupSeats, normalizePhone, somInputValue } from '../lib/format.ts'
 import { BirthDateField } from '../features/BirthDateField.tsx'
 import { SexChoice } from '../features/SexChoice.tsx'
 import { haptic } from '../lib/telegram.ts'
-import { AGE_BUCKETS, pickBucket, SEX_BUCKETS, TENURE_BUCKETS } from '../lib/students.ts'
+import { getsMessages, AGE_BUCKETS, pickBucket, SEX_BUCKETS, TENURE_BUCKETS } from '../lib/students.ts'
 import type { Student } from '@denotika/contracts'
 import { t } from '../lib/i18n.ts'
 
@@ -50,7 +50,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
   const create = useMutation({
     mutationFn: () => {
       const parsed = studentInput.safeParse({
-        full_name: fullName.trim(), parent_phone: normalizePhone(parentPhone),
+        full_name: fullName.trim(), parent_phone: normalizePhone(parentPhone) || null,
         phone: normalizePhone(studentPhone) || null,
         parent_name: parentName.trim(), relationship,
         group_id: groupId || null,
@@ -80,7 +80,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
         <BirthDateField label={t('Tug‘ilgan sana (ixtiyoriy)')} value={birthDate} onChange={setBirthDate} />
         <SexChoice value={sex} onChange={setSex} />
         <BirthDateField label={t('Kelgan sana (bo‘sh qolsa — bugun)')} value={joinedOn} onChange={setJoinedOn} minYear={1970} />
-        <Field label={t('Ota-ona telefoni')}>
+        <Field label={t('Ota-ona telefoni (ixtiyoriy)')}>
           <Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" />
         </Field>
         <Field label={t('O‘quvchi telefoni (ixtiyoriy)')}>
@@ -116,7 +116,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
           </>
         )}
         {error ? <ErrorState error={error} /> : null}
-        <Button type="submit" full loading={create.isPending} disabled={!phoneSchema.safeParse(normalizePhone(parentPhone)).success || (!!studentPhone.trim() && !phoneSchema.safeParse(normalizePhone(studentPhone)).success) || (!!planId && (!planMinor || !startsOn))}>{t('Qo‘shish')}</Button>
+        <Button type="submit" full loading={create.isPending} disabled={fullName.trim().length < 2 || (!!parentPhone.trim() && !phoneSchema.safeParse(normalizePhone(parentPhone)).success) || (!!studentPhone.trim() && !phoneSchema.safeParse(normalizePhone(studentPhone)).success) || (!!planId && (!planMinor || !startsOn))}>{t('Qo‘shish')}</Button>
       </form>
   )
 }
@@ -158,13 +158,13 @@ export function Students() {
   const passesExtra = (s: Student) => extraActive.every(([, b]) => b.test(s))
   const [filtersOpen, setFiltersOpen] = useState(false)
   const owes = (student: Student) => BigInt(student.balance_minor) > 0n
-  const unlinked = (student: Student) => student.connection_status !== 'linked'
+  const unlinked = (student: Student) => !getsMessages(student)
   const counts = { all: all.length, debt: all.filter(owes).length, paid: all.filter(s => !owes(s)).length, unlinked: all.filter(unlinked).length, paused: paused.length, stopped: archived.length }
   const needle = query.trim().toLowerCase()
   const matches = (s: Student) => filter === 'all' || (filter === 'debt' ? owes(s) : filter === 'paid' ? !owes(s) : filter === 'paused' ? s.status === 'paused' : unlinked(s))
   const digits = needle.replace(/\D/g, '')
   const visible = (filter === 'stopped' ? archived : all.filter(matches)).filter(passesExtra)
-    .filter(s => !needle || s.full_name.toLowerCase().includes(needle) || (!!s.telegram && s.telegram.toLowerCase().includes(needle.replace(/^@/, ''))) || (digits.length >= 3 && (s.parent_phone.includes(digits) || (s.phone ?? '').includes(digits))))
+    .filter(s => !needle || s.full_name.toLowerCase().includes(needle) || (!!s.telegram && s.telegram.toLowerCase().includes(needle.replace(/^@/, ''))) || (digits.length >= 3 && ((s.parent_phone ?? '').includes(digits) || (s.phone ?? '').includes(digits))))
   const filters: { id: Filter; label: string }[] = [
     { id: 'all', label: t('Hammasi') },
     { id: 'debt', label: t('Qarzdor') },

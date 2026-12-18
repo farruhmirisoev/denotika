@@ -7,6 +7,12 @@ describe('shared API boundaries', () => {
     expect(studentInput.safeParse({ full_name: ' ', parent_phone: '99890' }).success).toBe(false)
     expect(studentInput.safeParse({ full_name: 'Ali Valiyev', parent_phone: '+998901234567', relationship: 'mother' }).success).toBe(true)
   })
+  it('lets a student have no parent phone, but not a wrong one', () => {
+    expect(studentInput.safeParse({ full_name: 'Ali Valiyev' }).success).toBe(true)
+    expect(studentInput.safeParse({ full_name: 'Ali Valiyev', parent_phone: null }).success).toBe(true)
+    expect(studentInput.safeParse({ full_name: 'Ali Valiyev', parent_phone: '998' }).success).toBe(false)
+    expect(studentPatchInput.safeParse({ parent_phone: null }).success).toBe(true)
+  })
   it('rejects numeric monetary values, negative amounts, unknown properties and duplicate charges', () => {
     expect(paymentInput.safeParse({ method: 'cash', allocations: [{ charge_id: id, amount_minor: 10 }] }).success).toBe(false)
     expect(paymentInput.safeParse({ method: 'cash', allocations: [{ charge_id: id, amount_minor: '10' }], coach_id: id }).success).toBe(false)

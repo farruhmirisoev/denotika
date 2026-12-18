@@ -60,7 +60,7 @@ components:
       properties:
         id: { type: string }
         full_name: { type: string }
-        parent_phone: { type: string }
+        parent_phone: { type: [string, 'null'] }
         balance_minor: { type: string }
         overdue_minor: { type: string }
         next_due: { type: [string, 'null'] }
@@ -139,6 +139,11 @@ paths:
   /students/{id}:
     get: { summary: Student detail (includes a short-lived signed avatar_url) }
     patch: { summary: 'Update profile fields: full_name, phone, telegram (bare username; @ and t.me/ prefixes accepted), parent_phone, parent_name, relationship, notes' }
+    delete: { summary: 'Delete a student added by mistake; STUDENT_HAS_HISTORY once there is a payment or attendance' }
+  /students/{id}/undo-status:
+    post: { summary: 'Undo the last pause or stop (30 days): released months are owed again, skipped ones are issued, the plan runs on' }
+  /students/{id}/links/{role}:
+    delete: { summary: 'Unlink the parent(s) or the student (role: parent|student) from the bot; open invite links stop working. The phone number stays.' }
   /students/{id}/avatar:
     put:
       summary: 'Upload the student photo (raw WebP/JPEG/PNG body, max 256 KB, checked by magic bytes). Stored in the private student-avatars bucket.'
@@ -163,7 +168,9 @@ paths:
       summary: Charge balances, optionally filtered by student or collection
       parameters: [{ name: student_id, in: query, schema: { type: string } }, { name: collection_id, in: query, schema: { type: string } }]
   /charges/{id}/write-off:
-    post: { summary: 'Forgive the remaining balance { reason? }; not undoable' }
+    post: { summary: 'Forgive the remaining balance { reason? }; see undo' }
+  /charges/{id}/undo:
+    post: { summary: 'Undo { action: write_off | credit | refund }: owed again; credit part back to the balance (collections only); refund cancelled' }
   /charges/{id}/pay-from-credit:
     post: { summary: Pay the charge (e.g. a collection) from the student's credit }
   /payments:
@@ -202,6 +209,12 @@ paths:
     patch: { summary: 'Move (lesson_date, starts_at, ends_at) or cancel/restore (cancelled, cancel_reason) one lesson' }
   /lessons/{id}/attendance:
     put: { summary: 'Save marks { marks: [{ student_id, status: present|late|absent }] }; returns { saved, notified }. Rejected for cancelled or future lessons' }
+  /groups/{id}/restore:
+    post: { summary: 'Bring an archived group back with its members and schedule (GET /groups?archived=true lists them)' }
+  /plans/{id}:
+    patch: { summary: 'Rename, reprice (new students only), remove or bring back { name?, amount_minor?, archived? }; GET /plans?archived=true lists removed ones' }
+  /subscriptions/{id}:
+    patch: { summary: 'Change a student''s plan or price { plan_id?, amount_minor?, reprice_unpaid? }; reprice_unpaid also changes issued months nothing was paid on' }
   /groups/{id}/schedule:
     get: { summary: 'Current weekly slots of a group (weekday 1=Mon … 7=Sun, HH:MM)' }
     put: { summary: 'Replace weekly slots { slots: [{ weekday, starts_at, ends_at }] }; unchanged slots are kept, removed ones stop from today' }
@@ -221,6 +234,7 @@ paths:
   /collections/{id}:
     get: { summary: Collection summary }
     patch: { summary: 'Archive or restore { archived }: archived collections leave the active list and get no automatic reminders; unpaid amounts stay on the students'' accounts' }
+    delete: { summary: 'Cancel a collection made by mistake; COLLECTION_PAID once any money is on it' }
   /collections/{id}/payments:
     get: { summary: Payments allocated to this collection's charges }
   /collections/{id}/reminders:

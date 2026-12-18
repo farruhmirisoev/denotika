@@ -2,6 +2,9 @@ import type { Student } from '@denotika/contracts'
 import { ageFrom } from './format.ts'
 import { t } from './i18n.ts'
 
+/** The bot writes to linked parents; with none, to the linked student. */
+export const getsMessages = (s: Student) => s.connection_status === 'linked' || s.student_status === 'linked'
+
 export const SEX: Record<'male' | 'female', string> = {
   get male() { return t('O‘g‘il') },
   get female() { return t('Qiz') },

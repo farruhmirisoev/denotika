@@ -6,6 +6,7 @@ import { groupInput, type Group } from '@denotika/contracts'
 import { api, fetchAll, idemKey } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Button, Card, Empty, SeatBar, ErrorState, Field, IconButton, Input, ListSkeleton, Screen, SectionTitle, Sheet } from '../ui.tsx'
+import { ArchivedItems } from '../features/ArchivedItems.tsx'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 import { scheduleSummary } from '../lib/schedule.ts'
@@ -89,6 +90,7 @@ export function Groups() {
           </div>
         </section>
       )}
+      <ArchivedItems kind="groups" />
     </Screen>
   )
 }

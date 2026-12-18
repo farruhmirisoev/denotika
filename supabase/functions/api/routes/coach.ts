@@ -1,6 +1,6 @@
 import {
   collectionInput, groupInput, groupMembersInput, inviteInput, manualReminderInput, paymentInput,
-  collectionArchiveInput, planInput, refundInput, writeOffInput, profileInput, reminderRuleInput, reversalInput, statusChangeInput, studentInput, studentPatchInput, subscriptionInput, templateInput,
+  chargeUndoInput, collectionArchiveInput, planInput, planPatchInput, refundInput, writeOffInput, profileInput, reminderRuleInput, reversalInput, statusChangeInput, studentInput, studentPatchInput, subscriptionInput, subscriptionPatchInput, templateInput,
 } from '@denotika/contracts'
 import { adminDb, dbError, rpc, type Db } from '../../_shared/database.ts'
 import { AVATAR_BUCKET, AVATAR_URL_TTL, avatarPath, readImage } from '../../_shared/avatar.ts'
@@ -189,8 +189,33 @@ export async function archiveStudent(ctx: Ctx, id: string): Promise<Response> {
   await rpc(db, 'archive_student', { p_coach: coachId(ctx), p_student: id })
   return json({ ok: true }, ctx)
 }
+/** For a student added by mistake; refused once there is a payment or attendance. */
+export async function deleteStudent(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  const { avatar_path } = await rpc<{ avatar_path: string | null }>(db, 'delete_student', { p_coach: coachId(ctx), p_student: id })
+  if (avatar_path) await adminDb().storage.from(AVATAR_BUCKET).remove([avatar_path]).catch(() => undefined)
+  return json({ ok: true }, ctx)
+}
+export async function undoStudentStatus(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  return json({ data: await rpc<Row>(db, 'undo_status', { p_coach: coachId(ctx), p_student: id }) }, ctx)
+}
+/** Lists show what is in use; ?archived=true lists what can be restored. */
+const onlyArchived = (ctx: Ctx, q: Query): Query => ctx.url.searchParams.get('archived') === 'true' ? q.not('archived_at', 'is', null) : q.is('archived_at', null)
 export async function listPlans(ctx: Ctx): Promise<Response> {
-  return page(ctx, 'plan_summaries', coachId(ctx))
+  return page(ctx, 'plan_summaries', coachId(ctx), q => onlyArchived(ctx, q))
+}
+export async function patchPlan(ctx: Ctx, id: string): Promise<Response> {
+  const { archived, ...data } = planPatchInput.parse(await readJson(ctx.request))
+  const { db } = await authed(ctx)
+  await patchOwned(db, 'membership_plans', coachId(ctx), id, { ...data, ...(archived === undefined ? {} : { archived_at: archived ? new Date().toISOString() : null }) })
+  return json({ ok: true }, ctx)
+}
+async function patchOwned(db: Db, table: string, coach: string, id: string, values: Row): Promise<void> {
+  if (!Object.keys(values).length) throw new ApiError('INVALID_INPUT')
+  const { data, error } = await db.from(table).update(values).eq('coach_id', coach).eq('id', id).select('id').maybeSingle()
+  if (error) dbError(error)
+  if (!data) throw new ApiError('NOT_FOUND', 404)
 }
 export async function createPlan(ctx: Ctx): Promise<Response> {
   const data = planInput.parse(await readJson(ctx.request))
@@ -202,7 +227,8 @@ export async function createPlan(ctx: Ctx): Promise<Response> {
 export async function listGroups(ctx: Ctx): Promise<Response> {
   const { limit, cursor } = pageParams(ctx.url)
   const { db } = await authed(ctx)
-  let q: Query = db.from('groups').select('*, group_members(count), group_schedules(weekday,starts_at,ends_at,valid_to)').eq('coach_id', coachId(ctx)).is('archived_at', null)
+  let q: Query = db.from('groups').select('*, group_members(count), group_schedules(weekday,starts_at,ends_at,valid_to)').eq('coach_id', coachId(ctx))
+  q = onlyArchived(ctx, q)
   if (cursor) q = q.gt('id', cursor)
   const { data, error } = await q.order('id', { ascending: true }).limit(limit)
   if (error) dbError(error)
@@ -252,8 +278,14 @@ export async function archiveGroup(ctx: Ctx, id: string): Promise<Response> {
   if (error) dbError(error)
   return json({ ok: true }, ctx)
 }
+export async function restoreGroup(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  await patchOwned(db, 'groups', coachId(ctx), id, { archived_at: null })
+  return json({ ok: true }, ctx)
+}
 export async function listSubscriptions(ctx: Ctx): Promise<Response> {
-  return page(ctx, 'subscription_summaries', coachId(ctx))
+  const student = uuidParam(ctx, 'student_id')
+  return page(ctx, 'subscription_summaries', coachId(ctx), student ? q => q.eq('student_id', student).is('archived_at', null) : undefined)
 }
 export async function startSubscription(ctx: Ctx): Promise<Response> {
   const data = subscriptionInput.parse(await readJson(ctx.request))
@@ -262,7 +294,7 @@ export async function startSubscription(ctx: Ctx): Promise<Response> {
   return json({ data: result }, ctx, 201)
 }
 export async function updateSubscription(ctx: Ctx, id: string): Promise<Response> {
-  const patch = await readJson(ctx.request) as Row
+  const patch = subscriptionPatchInput.parse(await readJson(ctx.request))
   const { db } = await authed(ctx)
   const result = await rpc<Row>(db, 'update_subscription', { p_coach: coachId(ctx), p_id: id, p_data: patch })
   return json({ data: result }, ctx)
@@ -348,6 +380,11 @@ export async function payChargeFromCredit(ctx: Ctx, id: string): Promise<Respons
   const { db } = await authed(ctx)
   return json({ data: await rpc<Row>(db, 'pay_charge_from_credit', { p_coach: coachId(ctx), p_charge: id }) }, ctx)
 }
+export async function undoCharge(ctx: Ctx, id: string): Promise<Response> {
+  const data = chargeUndoInput.parse(await readJson(ctx.request))
+  const { db } = await authed(ctx)
+  return json({ data: await rpc<Row>(db, 'undo_charge', { p_coach: coachId(ctx), p_charge: id, p_action: data.action }) }, ctx)
+}
 export async function reversePayment(ctx: Ctx, id: string): Promise<Response> {
   const data = reversalInput.parse(await readJson(ctx.request))
   const { db } = await authed(ctx)
@@ -380,6 +417,12 @@ export async function archiveCollection(ctx: Ctx, id: string): Promise<Response>
   const data = collectionArchiveInput.parse(await readJson(ctx.request))
   const { db } = await authed(ctx)
   return json({ data: await rpc<Row>(db, 'set_collection_archived', { p_coach: coachId(ctx), p_collection: id, p_archived: data.archived }) }, ctx)
+}
+/** Made by mistake: allowed only while nobody has paid. */
+export async function cancelCollection(ctx: Ctx, id: string): Promise<Response> {
+  const { db } = await authed(ctx)
+  await rpc(db, 'cancel_collection', { p_coach: coachId(ctx), p_collection: id })
+  return json({ ok: true }, ctx)
 }
 export async function collectionReminders(ctx: Ctx, id: string): Promise<Response> {
   const coach = coachId(ctx)
@@ -469,6 +512,13 @@ export async function createInvite(ctx: Ctx): Promise<Response> {
 export async function revokeInvite(ctx: Ctx, id: string): Promise<Response> {
   const { db } = await authed(ctx)
   await rpc(db, 'revoke_invitation', { p_coach: coachId(ctx), p_invite: id })
+  return json({ ok: true }, ctx)
+}
+/** Unlinks the student's parent(s) or the student from the bot; open invite links stop working too. */
+export async function unlinkContact(ctx: Ctx, id: string, role: string): Promise<Response> {
+  if (role !== 'parent' && role !== 'student') throw new ApiError('INVALID_INPUT')
+  const { db } = await authed(ctx)
+  await rpc(db, 'unlink_contact', { p_coach: coachId(ctx), p_student: id, p_role: role })
   return json({ ok: true }, ctx)
 }
 export async function revokeAccess(ctx: Ctx): Promise<Response> {

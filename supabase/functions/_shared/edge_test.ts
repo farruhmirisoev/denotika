@@ -76,6 +76,8 @@ Deno.test('bot replies: one /start message, parent linking in the chat', () => {
   const linked = botReply({ contact: true, invite: false }, { ok: true, verified: true, invite: { ok: true, student_name: 'Ali', coach_name: 'Aziz Karimov' } }, app)!
   assert.match(linked.text, /Alining ota-onasi sifatida ulandingiz \(murabbiy: Aziz Karimov\)/)
   assert.deepEqual(linked.reply_markup, { remove_keyboard: true })
+  const student = botReply({ contact: true, invite: false }, { ok: true, verified: true, invite: { ok: true, role: 'student', student_name: 'Ali', coach_name: 'Aziz' } }, app)!
+  assert.match(student.text, /Siz botga ulandingiz \(murabbiy: Aziz\)/)
   assert.match(botReply({ text: '/start abc', contact: false, invite: true }, { ok: true, verified: true, invite: { ok: false, code: 'PHONE_MISMATCH' } }, app)!.text, /mos kelmadi/)
   assert.match(botReply({ contact: true, invite: false }, { ok: true, verified: true }, app)!.text, /tasdiqlandi/)
   assert.equal(botReply({ text: '/start', contact: false, invite: false }, { duplicate: true }, app), null)

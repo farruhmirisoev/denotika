@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Undo2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { STOP_REASONS, type StatusEvent, type Student } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
@@ -7,7 +8,7 @@ import { invalidateMoney } from '../lib/queries.ts'
 import { formatDuration, STATUS } from '../lib/students.ts'
 import { haptic } from '../lib/telegram.ts'
 import { useAuth } from '../session.tsx'
-import { Button, Card, Chip, DatePicker, ErrorState, Eyebrow, Field, Input, Sheet } from '../ui.tsx'
+import { Button, Card, Chip, ConfirmSheet, DatePicker, ErrorState, Eyebrow, Field, Input, Sheet } from '../ui.tsx'
 import { t, tStored, type Key } from '../lib/i18n.ts'
 
 type Action = 'pause' | 'resume' | 'stop' | 'restart'
@@ -29,24 +30,34 @@ export function StudentStatus({ student }: { student: Student }) {
   const [action, setAction] = useState<Action | null>(null)
   const [on, setOn] = useState(todayISO())
   const [reason, setReason] = useState('')
+  const [undoing, setUndoing] = useState(false)
 
   const history = useQuery({
     queryKey: ['student-history', coachId, student.id],
     queryFn: () => api<{ data: StatusEvent[] }>('GET', `/students/${student.id}/history`),
   })
+  const refresh = () => {
+    haptic('success'); setAction(null); setUndoing(false)
+    invalidateMoney(queryClient, coachId)
+    for (const key of [['student', coachId, student.id], ['students', coachId], ['student-history', coachId, student.id], ['groups', coachId]]) void queryClient.invalidateQueries({ queryKey: key })
+  }
   const change = useMutation({
     mutationFn: (next: Action) => api('POST', `/students/${student.id}/${next}`, { on, reason: reason.trim() }),
-    onSuccess: () => {
-      haptic('success'); setAction(null)
-      invalidateMoney(queryClient, coachId)
-      for (const key of [['student', coachId, student.id], ['students', coachId], ['student-history', coachId, student.id], ['groups', coachId]]) void queryClient.invalidateQueries({ queryKey: key })
-    },
+    onSuccess: refresh,
+    onError: () => haptic('error'),
+  })
+  const undo = useMutation({
+    mutationFn: () => api('POST', `/students/${student.id}/undo-status`, {}),
+    onSuccess: refresh,
     onError: () => haptic('error'),
   })
   const open = (next: Action) => { haptic('light'); change.reset(); setOn(todayISO()); setReason(''); setAction(next) }
 
   const status = student.status ?? (student.archived_at ? 'stopped' : 'active')
   const events = history.data?.data ?? []
+  // Same rule as the server: only the latest pause or stop, for 30 days.
+  const last = events[events.length - 1]
+  const canUndo = !!last && status !== 'active' && last.status === status && history.dataUpdatedAt - Date.parse(last.created_at) < 30 * 86_400_000
   const min = action === 'resume' ? student.paused_on ?? undefined : action === 'restart' ? student.stopped_on ?? undefined : student.joined_on
   const reasons = action === 'stop' ? [...STOP_REASONS] : action === 'pause' ? PAUSE_REASONS : []
 
@@ -89,6 +100,21 @@ export function StudentStatus({ student }: { student: Student }) {
         </div>
       )}
       {status === 'stopped' && <Button full onClick={() => open('restart')}>{t('Qayta boshlash')}</Button>}
+      {canUndo && (
+        <button type="button" onClick={() => { haptic('light'); undo.reset(); setUndoing(true) }} className="press flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-hint">
+          <Undo2 size={16} aria-hidden="true" />{status === 'stopped' ? t('To‘xtatishni bekor qilish') : t('Pauzani bekor qilish')}
+        </button>
+      )}
+      <ConfirmSheet
+        open={undoing}
+        onClose={() => setUndoing(false)}
+        title={status === 'stopped' ? t('To‘xtatishni bekor qilish') : t('Pauzani bekor qilish')}
+        body={t('Xato bosilgan bo‘lsa. Hammasi avvalgidek bo‘ladi: olib tashlangan oylar qaytadi, reja davom etadi.')}
+        confirmLabel={t('Bekor qilish')}
+        loading={undo.isPending}
+        error={undo.error}
+        onConfirm={() => undo.mutate()}
+      />
 
       <Sheet open={!!action} onClose={() => setAction(null)} title={action ? t(SHEET[action].title) : ''}>
         {action && (

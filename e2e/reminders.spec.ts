@@ -3,7 +3,7 @@ import { expect, test, uuid } from './mock'
 test('explains delivery and links to parents who are not connected', async ({ page }) => {
   await page.goto('/app/reminders')
   await expect(page.getByText('1 ta avtomatik eslatma yoqilgan')).toBeVisible()
-  await expect(page.getByText('Botga ulangan ota-onalar')).toBeVisible()
+  await expect(page.getByText('Eslatma oladiganlar')).toBeVisible()
   await page.getByRole('link', { name: /3 ta ota-onaga eslatma bormaydi/ }).click()
   await expect(page).toHaveURL('/app/students?filter=unlinked')
   await expect(page.getByRole('tab', { name: /Ulanmagan/ })).toHaveAttribute('aria-selected', 'true')

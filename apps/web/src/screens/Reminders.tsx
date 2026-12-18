@@ -10,6 +10,7 @@ import { errorCode } from '../lib/errors.ts'
 import { useAuth } from '../session.tsx'
 import { Button, Card, ConfirmSheet, Empty, ErrorState, Field, FilterChips, IconButton, ListSkeleton, LoadMore, Progress, Screen, SectionTitle, Segmented, Sheet, Switch, Textarea, TimePicker } from '../ui.tsx'
 import { formatInstant } from '../lib/format.ts'
+import { getsMessages } from '../lib/students.ts'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 import { reminderHint, reminderReason, reminderStatus, TONE_CLASS } from '../lib/reminderStatus.ts'
@@ -168,7 +169,7 @@ export function Reminders() {
   })
 
   const roster = (students.data?.data ?? []).filter(s => !s.archived_at)
-  const linked = roster.filter(s => s.connection_status === 'linked').length
+  const linked = roster.filter(getsMessages).length
   const unlinked = roster.length - linked
   const sortedRules = [...(rules.data?.data ?? [])].sort((a, b) => a.days_offset - b.days_offset || a.local_time.localeCompare(b.local_time))
   const activeRules = sortedRules.filter(r => r.enabled).length
@@ -201,7 +202,7 @@ export function Reminders() {
         {students.data && roster.length > 0 && (
           <div className="space-y-2 rounded-2xl bg-surface p-3">
             <div className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="text-hint">{t('Botga ulangan ota-onalar')}</span>
+              <span className="text-hint">{t('Eslatma oladiganlar')}</span>
               <span className="font-semibold"><b className="num text-sm">{linked}</b> / {roster.length}</span>
             </div>
             <Progress value={linked / roster.length} />

@@ -1,0 +1,160 @@
+import { expect, som, test, uuid } from './mock'
+
+const JASUR = uuid(101), DILNOZA = uuid(102), ZARINA = uuid(103), BEKZOD = uuid(104)
+const COLLECTION = uuid(401)
+
+test('a forgiven debt can be brought back', async ({ page, api }) => {
+  await page.goto(`/app/students/${ZARINA}`)
+  await page.getByRole('tab', { name: 'Hisoblar' }).click()
+  const row = page.getByRole('button', { name: 'Dekabr · oylik: amallar' })
+  await row.click()
+  await page.getByRole('button', { name: 'Qarzni kechirish' }).click()
+  await page.getByRole('dialog', { name: 'Qarzni kechirasizmi?' }).getByRole('button', { name: 'Kechirish' }).click()
+  await expect(row).toContainText('Kechirildi')
+  await row.click()
+  const sheet = page.getByRole('dialog', { name: 'Dekabr · oylik' })
+  await expect(sheet).toContainText('500 000 so‘m kechirilgan')
+  await expect(sheet.getByRole('button', { name: 'Qarzni kechirish' })).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Kechirishni bekor qilish' }).click()
+  await expect(row).toContainText('−500 000')
+  expect(api.last('POST', `/charges/${uuid(202)}/undo`)?.body).toEqual({ action: 'write_off' })
+})
+
+test('a payment made from the balance goes back to it', async ({ page, api }) => {
+  api.credit[ZARINA] = BigInt(som(100_000))
+  await page.goto(`/app/students/${ZARINA}`)
+  await page.getByRole('tab', { name: 'Hisoblar' }).click()
+  const row = page.getByRole('button', { name: 'Respublika turniri: amallar' })
+  await row.click()
+  await page.getByRole('button', { name: 'Balansdan to‘lash' }).click()
+  await expect(row).toContainText('−100 000')
+  await row.click()
+  await page.getByRole('button', { name: 'Pulni balansga qaytarish' }).click()
+  await expect(row).toContainText('−200 000')
+  await expect(page.getByText('+100 000 so‘m')).toBeVisible()
+  expect(api.last('POST', `/charges/${uuid(203)}/undo`)?.body).toEqual({ action: 'credit' })
+})
+
+test('a refund can be cancelled once', async ({ page, api }) => {
+  api.credit[DILNOZA] = BigInt(som(50_000))
+  api.charges.push({ id: uuid(290), student_id: DILNOZA, title: 'Pul qaytarildi · naqd', amount_minor: som(300_000), balance_minor: '0', due_date: '2026-12-16', kind: 'refund' })
+  await page.goto(`/app/students/${DILNOZA}`)
+  await page.getByRole('tab', { name: 'Hisoblar' }).click()
+  await page.getByRole('button', { name: 'Pul qaytarildi · naqd: amallar' }).click()
+  await page.getByRole('button', { name: 'Qaytarishni bekor qilish' }).click()
+  await expect(page.getByText('+350 000 so‘m')).toBeVisible()
+  await expect(page.getByText('Bekor qilingan')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pul qaytarildi · naqd: amallar' })).toHaveCount(0)
+})
+
+test('a mistaken stop is undone; an old one offers only a restart', async ({ page, api }) => {
+  await page.goto(`/app/students/${JASUR}`)
+  await page.getByRole('button', { name: 'To‘xtatish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'To‘xtatish' }).click()
+  await page.getByRole('button', { name: 'To‘xtatishni bekor qilish' }).click()
+  const confirm = page.getByRole('dialog', { name: 'To‘xtatishni bekor qilish' })
+  await expect(confirm).toContainText('Hammasi avvalgidek bo‘ladi')
+  await confirm.getByRole('button', { name: 'Bekor qilish' }).click()
+  await expect(page.getByRole('button', { name: 'Pauza' })).toBeVisible()
+  expect(api.last('POST', `/students/${JASUR}/undo-status`)).toBeTruthy()
+
+  const old = api.students.find(s => s.id === BEKZOD)!
+  old.archived_at = '2025-06-01T00:00:00Z'
+  old.history = [{ id: uuid(903), status: 'stopped', on_date: '2025-06-01', reason: '', created_at: '2025-06-01T09:00:00Z' }]
+  await page.goto(`/app/students/${BEKZOD}`)
+  await expect(page.getByRole('button', { name: 'Qayta boshlash' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'To‘xtatishni bekor qilish' })).toHaveCount(0)
+})
+
+test('a collection can be cancelled only while nobody has paid', async ({ page, api }) => {
+  await page.goto(`/app/collections/${COLLECTION}`)
+  await expect(page.getByRole('heading', { name: 'Ishtirokchilar' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Yig‘imni bekor qilish' })).toHaveCount(0)
+  for (const charge of api.charges) if (charge.collection_id) charge.balance_minor = charge.amount_minor
+  await page.reload()
+  await page.getByRole('button', { name: 'Yig‘imni bekor qilish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Bekor qilish' }).click()
+  await expect(page).toHaveURL(/\/app\/collections$/)
+  await expect(page.getByText('Yig‘imlar yo‘q')).toBeVisible()
+})
+
+test('an archived group comes back with its students', async ({ page, api }) => {
+  await page.goto('/app/groups')
+  await page.getByRole('link', { name: /U-12/ }).click()
+  await page.getByRole('button', { name: 'Guruhni arxivlash' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Arxivlash' }).click()
+  await expect(page).toHaveURL(/\/app\/groups$/)
+  await expect(page.getByRole('link', { name: /U-12/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Arxiv · 1' }).click()
+  await page.getByRole('button', { name: 'Qaytarish' }).click()
+  await expect(page.getByRole('link', { name: /U-12/ })).toContainText('2 o‘quvchi')
+  expect(api.last('POST', /\/groups\/.+\/restore$/)).toBeTruthy()
+})
+
+test('changes, removes and adds a student’s plan', async ({ page, api }) => {
+  await page.goto(`/app/students/${JASUR}`)
+  await page.getByRole('button', { name: 'Reja va narxni o‘zgartirish' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Reja va narx' })
+  await expect(sheet.getByLabel('Narxi (so‘m)')).toHaveValue('450000')
+  await sheet.getByLabel('Narxi (so‘m)').fill('400000')
+  await sheet.getByLabel('To‘lanmagan oylar ham shu narxda bo‘lsin').check()
+  await sheet.getByRole('button', { name: 'Saqlash' }).click()
+  await expect(page.getByText('Oylik · 400 000 so‘m')).toBeVisible()
+  expect(api.last('PATCH', /\/subscriptions\//)?.body).toEqual({ amount_minor: som(400_000), reprice_unpaid: true })
+
+  await page.getByRole('button', { name: 'Reja va narxni o‘zgartirish' }).click()
+  await sheet.getByRole('button', { name: 'Rejani olib tashlash' }).click()
+  await page.getByRole('dialog', { name: 'Rejani olib tashlaysizmi?' }).getByRole('button', { name: 'Olib tashlash' }).click()
+  await expect(page.getByText('Reja tanlanmagan — oylik yozilmaydi')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Reja tanlash' }).click()
+  const add = page.getByRole('dialog', { name: 'Reja tanlash' })
+  await add.getByRole('button', { name: /Tanlang/ }).click()
+  await page.getByRole('option', { name: 'Oylik' }).click()
+  await expect(add.getByLabel('Narxi (so‘m)')).toHaveValue('450000')
+  await add.getByRole('button', { name: 'Saqlash' }).click()
+  await expect(page.getByText('Oylik · 450 000 so‘m')).toBeVisible()
+  expect(api.last('POST', '/subscriptions')?.body).toMatchObject({ student_id: JASUR, amount_minor: som(450_000) })
+})
+
+test('edits a plan, archives it and brings it back', async ({ page, api }) => {
+  await page.goto('/app/plans')
+  await page.getByRole('button', { name: 'Oylik: tahrirlash' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Rejani tahrirlash' })
+  await sheet.getByLabel('Narxi (so‘m)').fill('600000')
+  await sheet.getByRole('button', { name: 'Saqlash' }).click()
+  await expect(page.getByText('600 000 so‘m')).toBeVisible()
+  expect(api.last('PATCH', /\/plans\//)?.body).toEqual({ name: 'Oylik', amount_minor: som(600_000) })
+  await page.getByRole('button', { name: 'Oylik: tahrirlash' }).click()
+  await sheet.getByRole('button', { name: 'Rejani arxivlash' }).click()
+  await page.getByRole('dialog', { name: 'Rejani arxivlaysizmi?' }).getByRole('button', { name: 'Arxivlash' }).click()
+  await page.getByRole('button', { name: 'Arxiv · 1' }).click()
+  await page.getByRole('button', { name: 'Qaytarish' }).click()
+  await expect(page.getByRole('button', { name: 'Oylik: tahrirlash' })).toBeVisible()
+})
+
+test('deletes a student added by mistake, never one with payments', async ({ page, api }) => {
+  await page.goto(`/app/students/${DILNOZA}`)
+  await expect(page.getByText('Naqd').or(page.getByText(/^Karta/)).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'O‘quvchini o‘chirish' })).toHaveCount(0)
+  await page.goto(`/app/students/${BEKZOD}`)
+  await page.getByRole('button', { name: 'O‘quvchini o‘chirish' }).click()
+  const confirm = page.getByRole('dialog', { name: 'O‘quvchini o‘chirasizmi?' })
+  api.overrides.set(`DELETE /students/${BEKZOD}`, { status: 409, json: { error: { code: 'STUDENT_HAS_HISTORY', message: 'STUDENT_HAS_HISTORY' }, request_id: 't' } })
+  await confirm.getByRole('button', { name: 'O‘chirish' }).click()
+  await expect(confirm.getByRole('alert')).toContainText('mashg‘ulotni to‘xtating')
+  api.overrides.clear()
+  await confirm.getByRole('button', { name: 'O‘chirish' }).click()
+  await expect(page).toHaveURL(/\/app\/students$/)
+  await expect(page.getByText('Jasur Nazarov')).toBeVisible()
+  await expect(page.getByText('Bekzod Sobirov')).toHaveCount(0)
+})
+
+test('a linked student stands in for a missing parent', async ({ page, api }) => {
+  const student = api.students.find(s => s.id === BEKZOD)!
+  student.phone = '+998901112233'; student.student_linked = true
+  await page.goto(`/app/students/${BEKZOD}`)
+  await expect(page.getByText('Ulanmagan — eslatmalar o‘quvchiga boradi')).toBeVisible()
+  await page.goto('/app/students?filter=unlinked')
+  await expect(page.getByText('Bekzod Sobirov')).toHaveCount(0)
+})

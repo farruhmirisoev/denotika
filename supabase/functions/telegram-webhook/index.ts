@@ -14,7 +14,7 @@ type Update = {
   }
 }
 
-type InviteResult = { ok: boolean; code?: string; student_name?: string; coach_name?: string }
+type InviteResult = { ok: boolean; code?: string; role?: 'parent' | 'student'; student_name?: string; coach_name?: string }
 export type UpdateResult = { duplicate?: boolean; ok?: boolean; verified?: boolean; invite?: InviteResult }
 type Reply = { text: string; reply_markup?: Record<string, unknown> }
 
@@ -23,6 +23,7 @@ const REMOVE_KEYBOARD = { remove_keyboard: true }
 type Texts = {
   share: string; open: string; about: string; start: string; help: string; invited: string; verified: string
   linked(student: string | undefined, coach: string | undefined): string
+  linkedStudent(coach: string | undefined): string
   mismatch: string; stale: string; invalid: string
 }
 const TEXTS: Record<Language, Texts> = {
@@ -31,10 +32,11 @@ const TEXTS: Record<Language, Texts> = {
     open: 'Ilovani ochish',
     about: 'Denotika — murabbiylar uchun to‘lov, davomat va eslatmalar.',
     start: 'Boshlash uchun ilovani oching.',
-    help: '/start — ilovani ochish\n/help — yordam\n\nOta-onalar: murabbiy yuborgan havolani oching va telefon raqamingizni ulashing — xabarlar shu chatga keladi.',
-    invited: 'Assalomu alaykum! Murabbiy sizni farzandingiz to‘lovlari va davomati haqida xabar olishga taklif qildi.\n\nTasdiqlash uchun pastdagi tugma orqali telefon raqamingizni ulashing.',
+    help: '/start — ilovani ochish\n/help — yordam\n\nOta-onalar va o‘quvchilar: murabbiy yuborgan havolani oching va telefon raqamingizni ulashing — xabarlar shu chatga keladi.',
+    invited: 'Assalomu alaykum! Murabbiy sizni to‘lovlar va davomat haqida xabar olishga taklif qildi.\n\nTasdiqlash uchun pastdagi tugma orqali telefon raqamingizni ulashing.',
     verified: 'Raqamingiz tasdiqlandi. Ilovaga qaytishingiz mumkin.',
     linked: (student, coach) => `Siz ${student ?? 'farzandingiz'}ning ota-onasi sifatida ulandingiz${coach ? ` (murabbiy: ${coach})` : ''}.\n\nTo‘lov eslatmalari va davomat xabarlari shu chatga keladi. Boshqa hech narsa qilish shart emas.`,
+    linkedStudent: coach => `Siz botga ulandingiz${coach ? ` (murabbiy: ${coach})` : ''}.\n\nOta-onangiz ulanmagan bo‘lsa, eslatmalar shu chatga keladi. Boshqa hech narsa qilish shart emas.`,
     mismatch: 'Bu raqam murabbiy kiritgan raqamga mos kelmadi. Murabbiyingizdan raqamingizni tekshirib, yangi havola yuborishini so‘rang.',
     stale: 'Murabbiy ma’lumotlarni o‘zgartirgan. Undan yangi havola so‘rang.',
     invalid: 'Bu havola eskirgan yoki allaqachon ishlatilgan. Murabbiydan yangi havola so‘rang.',
@@ -44,10 +46,11 @@ const TEXTS: Record<Language, Texts> = {
     open: 'Открыть приложение',
     about: 'Denotika — оплаты, посещаемость и напоминания для тренеров.',
     start: 'Чтобы начать, откройте приложение.',
-    help: '/start — открыть приложение\n/help — помощь\n\nРодителям: откройте ссылку от тренера и поделитесь номером телефона — сообщения будут приходить в этот чат.',
-    invited: 'Здравствуйте! Тренер приглашает вас получать сообщения об оплатах и посещаемости вашего ребёнка.\n\nДля подтверждения поделитесь номером телефона с помощью кнопки ниже.',
+    help: '/start — открыть приложение\n/help — помощь\n\nРодителям и ученикам: откройте ссылку от тренера и поделитесь номером телефона — сообщения будут приходить в этот чат.',
+    invited: 'Здравствуйте! Тренер приглашает вас получать сообщения об оплатах и посещаемости.\n\nДля подтверждения поделитесь номером телефона с помощью кнопки ниже.',
     verified: 'Номер подтверждён. Можно вернуться в приложение.',
     linked: (student, coach) => `Вы подключены как родитель${student ? `. Ученик: ${student}` : ''}${coach ? `. Тренер: ${coach}` : ''}.\n\nНапоминания об оплате и сообщения о посещаемости будут приходить в этот чат. Больше ничего делать не нужно.`,
+    linkedStudent: coach => `Вы подключены к боту${coach ? `. Тренер: ${coach}` : ''}.\n\nЕсли родитель не подключён, напоминания будут приходить в этот чат. Больше ничего делать не нужно.`,
     mismatch: 'Этот номер не совпадает с тем, который указал тренер. Попросите тренера проверить номер и прислать новую ссылку.',
     stale: 'Тренер изменил данные. Попросите у него новую ссылку.',
     invalid: 'Ссылка устарела или уже использована. Попросите у тренера новую.',
@@ -57,10 +60,11 @@ const TEXTS: Record<Language, Texts> = {
     open: 'Open the app',
     about: 'Denotika: payments, attendance and reminders for coaches.',
     start: 'Open the app to start.',
-    help: '/start — open the app\n/help — help\n\nParents: open the link from your coach and share your phone number. Messages arrive in this chat.',
-    invited: 'Hello! Your child’s coach invites you to get messages about payments and attendance.\n\nTo confirm, share your phone number with the button below.',
+    help: '/start — open the app\n/help — help\n\nParents and students: open the link from your coach and share your phone number. Messages arrive in this chat.',
+    invited: 'Hello! Your coach invites you to get messages about payments and attendance.\n\nTo confirm, share your phone number with the button below.',
     verified: 'Your number is confirmed. You can go back to the app.',
     linked: (student, coach) => `You are connected as a parent${student ? ` of ${student}` : ''}${coach ? ` (coach: ${coach})` : ''}.\n\nPayment reminders and attendance messages arrive in this chat. There is nothing else to do.`,
+    linkedStudent: coach => `You are connected to the bot${coach ? ` (coach: ${coach})` : ''}.\n\nIf no parent is connected, reminders arrive in this chat. There is nothing else to do.`,
     mismatch: 'This number does not match the one your coach entered. Ask the coach to check it and send a new link.',
     stale: 'The coach changed the details. Ask them for a new link.',
     invalid: 'This link is old or already used. Ask the coach for a new one.',
@@ -75,7 +79,7 @@ export function botReply(message: { text?: string; contact: boolean; invite: boo
   const say = TEXTS[language]
   if (result.invite) {
     const invite = result.invite
-    if (invite.ok) return { text: `✅ ${say.linked(invite.student_name, invite.coach_name)}`, reply_markup: REMOVE_KEYBOARD }
+    if (invite.ok) return { text: `✅ ${invite.role === 'student' ? say.linkedStudent(invite.coach_name) : say.linked(invite.student_name, invite.coach_name)}`, reply_markup: REMOVE_KEYBOARD }
     return { text: invite.code === 'PHONE_MISMATCH' ? say.mismatch : invite.code === 'INVITE_STALE' ? say.stale : say.invalid, reply_markup: REMOVE_KEYBOARD }
   }
   if (message.invite && !result.verified) {

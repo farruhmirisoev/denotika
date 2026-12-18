@@ -34,6 +34,54 @@ test('edits the student’s own contacts and notes', async ({ page, api }) => {
   await expect(page.getByText('Seshanba kunlari kechikadi')).toBeVisible()
 })
 
+test('unlinks a linked parent, keeps the number and offers the link again', async ({ page, api }) => {
+  await page.goto(`/app/students/${uuid(102)}`)
+  await page.getByRole('button', { name: 'Ota-onani botdan uzish' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Ota-onani botdan uzish' })
+  await sheet.getByRole('button', { name: 'Ortga' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.last('DELETE', `/students/${uuid(102)}/links/parent`)).toBeUndefined()
+  await page.getByRole('button', { name: 'Ota-onani botdan uzish' }).click()
+  await sheet.getByRole('button', { name: 'Uzish', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.last('DELETE', `/students/${uuid(102)}/links/parent`)).toBeTruthy()
+  await expect(page.getByText('+998 90 111 22 33')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ota-onani botga ulash' })).toBeVisible()
+})
+
+test('unlinks a linked student', async ({ page, api }) => {
+  Object.assign(api.students[0], { phone: '+998935551122', student_linked: true })
+  await page.goto(`/app/students/${JASUR}`)
+  await page.getByRole('button', { name: 'O‘quvchini botdan uzish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Uzish', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'O‘quvchining o‘zini ham botga ulash' })).toBeVisible()
+  expect(api.last('DELETE', `/students/${JASUR}/links/student`)).toBeTruthy()
+})
+
+test('clears the parent phone, warning that it unlinks', async ({ page, api }) => {
+  await page.goto(`/app/students/${uuid(102)}`)
+  await page.getByRole('button', { name: 'Tahrirlash' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Ma’lumotlarni tahrirlash' })
+  await sheet.getByLabel('Telefon').last().fill('')
+  await expect(sheet.getByText('ota-ona botdan uziladi', { exact: false })).toBeVisible()
+  await sheet.getByRole('button', { name: 'Saqlash' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.last('PATCH', `/students/${uuid(102)}`)?.body).toMatchObject({ parent_phone: null })
+  await expect(page.getByRole('link', { name: 'Ota-onaga qo‘ng‘iroq' })).toHaveCount(0)
+})
+
+test('adds a student with only a name, and search still works', async ({ page, api }) => {
+  await page.goto('/app/students')
+  await page.getByRole('button', { name: 'O‘quvchi qo‘shish' }).first().click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('O‘quvchi ismi').fill('Katta Yoshli')
+  await sheet.getByRole('button', { name: 'Qo‘shish', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.last('POST', '/students')?.body).toMatchObject({ full_name: 'Katta Yoshli', parent_phone: null })
+  await page.getByRole('textbox', { name: 'Qidirish' }).fill('901112233')
+  await expect(page.locator('a[href^="/app/students/"]')).toHaveCount(1)
+})
+
 test('rejects a malformed Telegram username without calling the API', async ({ page, api }) => {
   await page.goto(`/app/students/${JASUR}`)
   await page.getByRole('button', { name: 'Tahrirlash' }).click()

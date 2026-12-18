@@ -48,6 +48,8 @@ const MESSAGES: Record<string, Key> = {
   INVALID_LOCAL_TIME: 'Vaqtni to‘g‘ri tanlang.',
   INVALID_TIMEZONE: 'Vaqt mintaqasi noto‘g‘ri.',
   COLLECTION_ARCHIVED: 'Bu yig‘im arxivda. Eslatma yuborish uchun avval arxivdan chiqaring.',
+  COLLECTION_PAID: 'Bu yig‘imga pul tushgan. Avval to‘lovni bekor qiling.',
+  STUDENT_HAS_HISTORY: 'To‘lovi yoki davomati bor o‘quvchi o‘chirilmaydi. Uning o‘rniga mashg‘ulotni to‘xtating.',
   INVALID_TIME: 'Tugash vaqti boshlanishidan keyin bo‘lsin.',
   INVALID_RANGE: 'Sana oralig‘i noto‘g‘ri.',
   LESSON_CANCELLED: 'Dars bekor qilingan. Davomat belgilash uchun avval uni tiklang.',

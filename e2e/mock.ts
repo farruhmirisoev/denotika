@@ -19,10 +19,10 @@ const GROUP_U14 = uuid(12)
 const PLAN_ID = uuid(21)
 const COLLECTION_ID = uuid(401)
 
-type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null; birth_date?: string | null
-  sex?: 'male' | 'female' | null; joined_on?: string; paused_on?: string | null; stopped_reason?: string | null
+type MStudent = { id: string; full_name: string; group: string; group_id: string | null; parent_phone: string | null; student_linked?: boolean; parent_name: string; linked: boolean; phone?: string | null; telegram?: string | null; notes?: string; relationship?: string; avatar?: string | null; archived_at?: string | null; birth_date?: string | null
+  sex?: 'male' | 'female' | null; joined_on?: string; paused_on?: string | null; stopped_reason?: string | null; plan?: { name: string; plan_id: string; price: string } | null
   history?: { id: string; status: 'active' | 'paused' | 'stopped'; on_date: string; reason: string; created_at: string }[] }
-type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' | 'refund'; collection_id?: string; written_off_minor?: string }
+type MCharge = { id: string; student_id: string; title: string; amount_minor: string; balance_minor: string; due_date: string; kind: 'subscription' | 'collection' | 'refund'; collection_id?: string; written_off_minor?: string; from_credit_minor?: string; cancelled_at?: string | null }
 type MRule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
 type MSlot = { id: string; group_id: string; weekday: number; starts_at: string; ends_at: string }
 type MLesson = { id: string; schedule_id: string | null; original_date: string | null; group_id: string; date: string; starts_at: string; ends_at: string; cancelled: boolean; cancel_reason: string | null }
@@ -50,6 +50,9 @@ export class MockApi {
   /** The coach deleted their account: the next session starts from the first page. */
   closed = false
   private seq = 1000
+  plans = [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null as string | null }]
+  archivedGroups = new Set<string>()
+  collectionCancelled = false
   /** A coach who has set nothing up yet: no groups, plans or students. */
   blank = false
 
@@ -171,16 +174,17 @@ export class MockApi {
     return { active_days: a, paused_days: p }
   }
 
+  planOf(s: MStudent) { return s.plan === undefined ? { name: 'Oylik', plan_id: PLAN_ID, price: som(450_000) } : s.plan }
   studentDto(s: MStudent) {
     const balance = this.balance(s.id)
     return {
       id: s.id, coach_id: COACH_ID, full_name: s.full_name, phone: s.phone ?? null, telegram: s.telegram ?? null, parent_phone: s.parent_phone,
       parent_name: s.parent_name, relationship: s.relationship ?? 'guardian', notes: s.notes ?? '', archived_at: s.archived_at ?? null,
       balance_minor: balance.toString(), overdue_minor: balance.toString(),
-      next_due: '2027-01-08', group_name: s.group, plan_name: 'Oylik', connection_status: s.linked ? 'linked' : 'pending',
-      student_status: 'unlinked', avatar_path: s.avatar ?? null, avatar_url: s.avatar ? `data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7` : null,
+      next_due: '2027-01-08', group_name: s.group, plan_name: this.planOf(s)?.name ?? null, connection_status: s.linked ? 'linked' : 'pending',
+      student_status: s.student_linked ? 'linked' : 'unlinked', avatar_path: s.avatar ?? null, avatar_url: s.avatar ? `data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7` : null,
       last_paid_at: this.payments.find(p => p.student_id === s.id && !p.reversed_at)?.received_at ?? null,
-      credit_minor: (this.credit[s.id] ?? 0n).toString(), monthly_minor: som(450_000), birth_date: s.birth_date ?? null,
+      credit_minor: (this.credit[s.id] ?? 0n).toString(), monthly_minor: this.planOf(s)?.price ?? null, birth_date: s.birth_date ?? null,
       sex: s.sex ?? null, joined_on: s.joined_on ?? '2026-12-01', paused_on: s.paused_on ?? null, stopped_reason: s.stopped_reason ?? null,
       stopped_on: s.archived_at ? s.archived_at.slice(0, 10) : null,
       status: s.archived_at ? 'stopped' : s.paused_on ? 'paused' : 'active', ...this.days(s),
@@ -294,14 +298,25 @@ export class MockApi {
       case 'POST /students': {
         const id = uuid(++this.seq)
         const groupName = body?.group_id === GROUP_U12 ? 'U-12' : body?.group_id === GROUP_U14 ? 'U-14' : ''
-        this.students.push({ id, full_name: String(body?.full_name), group: groupName, group_id: (body?.group_id as string | null) ?? null, parent_phone: String(body?.parent_phone), parent_name: String(body?.parent_name ?? ''), linked: false })
+        this.students.push({ id, full_name: String(body?.full_name), group: groupName, group_id: (body?.group_id as string | null) ?? null, parent_phone: (body?.parent_phone as string | null) ?? null, parent_name: String(body?.parent_name ?? ''), linked: false })
         return ok({ data: { id } }, 201)
       }
       case 'GET /groups': return ok({ data: this.blank ? [] : [
         { id: GROUP_U12, name: 'U-12', description: '', capacity: this.capacity[GROUP_U12] ?? null, student_count: this.students.filter(s => s.group_id === GROUP_U12).length, schedule: this.groupSlots(GROUP_U12) },
         { id: GROUP_U14, name: 'U-14', description: '', capacity: this.capacity[GROUP_U14] ?? null, student_count: this.students.filter(s => s.group_id === GROUP_U14).length, schedule: this.groupSlots(GROUP_U14) },
-      ] })
-      case 'GET /plans': return ok({ data: this.blank ? [] : [{ id: PLAN_ID, name: 'Oylik', amount_minor: som(450_000), archived_at: null }] })
+      ].filter(g => this.archivedGroups.has(g.id) === (query.get('archived') === 'true')) })
+      case 'GET /plans': return ok({ data: this.blank ? [] : this.plans.filter(p => !!p.archived_at === (query.get('archived') === 'true')) })
+      case 'POST /plans': this.plans.push({ id: uuid(++this.seq), name: String(body?.name), amount_minor: String(body?.amount_minor), archived_at: null }); return ok({ ok: true }, 201)
+      case 'GET /subscriptions': {
+        const student = this.students.find(s => s.id === query.get('student_id'))
+        const plan = student && this.planOf(student)
+        return ok({ data: plan ? [{ id: student.id, student_id: student.id, plan_id: plan.plan_id, amount_minor: plan.price, starts_on: '2026-12-01', archived_at: null }] : [] })
+      }
+      case 'POST /subscriptions': {
+        const student = this.students.find(s => s.id === body?.student_id)!
+        student.plan = { name: this.plans.find(p => p.id === body?.plan_id)!.name, plan_id: String(body?.plan_id), price: String(body?.amount_minor) }
+        return ok({ data: {} }, 201)
+      }
       case 'GET /payments': return ok({ data: this.filteredPayments(query) })
       case 'GET /payments/totals': {
         const rows = this.filteredPayments(query)
@@ -330,7 +345,7 @@ export class MockApi {
         return ok({ data: this.paymentDto(payment) }, 201)
       }
       case 'POST /invites': return ok({ link: 'https://t.me/denotika_test_bot?start=inv_e2e' }, 201)
-      case 'GET /collections': return ok({ data: [this.collectionDto()] })
+      case 'GET /collections': return ok({ data: this.collectionCancelled ? [] : [this.collectionDto()] })
       case 'POST /collections': return ok({ data: { id: uuid(++this.seq), student_count: this.students.length } }, 201)
       case 'GET /reminder-rules': return ok({ data: this.rules })
       case 'POST /reminder-rules': {
@@ -397,6 +412,39 @@ export class MockApi {
       Object.assign(student, body)
       return ok({ data: this.studentDto(student) })
     }
+    if (method === 'DELETE' && (m = path.match(/^\/students\/([^/]+)$/))) {
+      if (this.payments.some(p => p.student_id === m![1])) return fail(409, 'STUDENT_HAS_HISTORY', 'STUDENT_HAS_HISTORY')
+      this.students = this.students.filter(s => s.id !== m![1])
+      return ok({ ok: true })
+    }
+    if (method === 'POST' && (m = path.match(/^\/students\/([^/]+)\/undo-status$/))) {
+      const student = this.students.find(s => s.id === m![1])!
+      student.history = (student.history ?? []).slice(0, -1)
+      student.archived_at = null; student.stopped_reason = null; student.paused_on = null
+      return ok({ data: this.studentDto(student) })
+    }
+    if (method === 'PATCH' && (m = path.match(/^\/plans\/([^/]+)$/))) {
+      const plan = this.plans.find(p => p.id === m![1])!
+      const { archived, ...rest } = body as { archived?: boolean }
+      Object.assign(plan, rest, archived === undefined ? {} : { archived_at: archived ? '2026-12-16T10:00:00Z' : null })
+      return ok({ ok: true })
+    }
+    if (method === 'PATCH' && (m = path.match(/^\/subscriptions\/([^/]+)$/))) {
+      const student = this.students.find(s => s.id === m![1])!
+      student.plan = { ...this.planOf(student)!, price: String(body?.amount_minor) }
+      return ok({ data: {} })
+    }
+    if (method === 'POST' && (m = path.match(/^\/subscriptions\/([^/]+)\/archive$/))) { this.students.find(s => s.id === m![1])!.plan = null; return ok({ ok: true }) }
+    if (method === 'POST' && (m = path.match(/^\/groups\/([^/]+)\/(archive|restore)$/))) {
+      if (m[2] === 'archive') this.archivedGroups.add(m[1]); else this.archivedGroups.delete(m[1])
+      return ok({ ok: true })
+    }
+    if (method === 'DELETE' && (m = path.match(/^\/students\/([^/]+)\/links\/(parent|student)$/))) {
+      const student = this.students.find(s => s.id === m![1])
+      if (!student) return fail(404, 'NOT_FOUND', 'student')
+      if (m[2] === 'parent') student.linked = false; else student.student_linked = false
+      return ok({ ok: true })
+    }
     if ((m = path.match(/^\/students\/([^/]+)\/avatar$/))) {
       const student = this.students.find(s => s.id === m![1])
       if (!student) return fail(404, 'NOT_FOUND', 'student')
@@ -427,6 +475,11 @@ export class MockApi {
       const collectionId = query.get('collection_id')
       return ok({ data: this.charges.filter(c => (!studentId || c.student_id === studentId) && (!collectionId || c.collection_id === collectionId)).map(c => this.chargeDto(c)) })
     }
+    if (method === 'DELETE' && path === `/collections/${COLLECTION_ID}`) {
+      if (this.collectionDto().collected_minor !== '0') return fail(409, 'COLLECTION_PAID', 'COLLECTION_PAID')
+      this.collectionCancelled = true
+      return ok({ ok: true })
+    }
     if (method === 'GET' && path === `/collections/${COLLECTION_ID}`) return ok({ data: this.collectionDto() })
     if (method === 'PATCH' && path === `/collections/${COLLECTION_ID}`) {
       this.collectionArchivedAt = body?.archived ? '2026-12-16T10:00:00Z' : null
@@ -451,6 +504,14 @@ export class MockApi {
       this.charges.push(refund)
       return ok({ data: refund }, 201)
     }
+    if (method === 'POST' && (m = path.match(/^\/charges\/([^/]+)\/undo$/))) {
+      const charge = this.charges.find(c => c.id === m![1])!
+      const giveBack = (amount: string) => { this.credit[charge.student_id] = (this.credit[charge.student_id] ?? 0n) + BigInt(amount) }
+      if (body?.action === 'write_off') { charge.balance_minor = charge.written_off_minor ?? '0'; charge.written_off_minor = '0' }
+      if (body?.action === 'credit') { giveBack(charge.from_credit_minor!); charge.balance_minor = (BigInt(charge.balance_minor) + BigInt(charge.from_credit_minor!)).toString(); charge.from_credit_minor = '0' }
+      if (body?.action === 'refund') { giveBack(charge.amount_minor); charge.cancelled_at = '2026-12-16T10:00:00Z' }
+      return ok({ data: this.chargeDto(charge) })
+    }
     if (method === 'POST' && (m = path.match(/^\/charges\/([^/]+)\/(write-off|pay-from-credit)$/))) {
       const charge = this.charges.find(c => c.id === m![1])
       if (!charge) return fail(404, 'NOT_FOUND', 'charge')
@@ -459,7 +520,7 @@ export class MockApi {
         const have = this.credit[charge.student_id] ?? 0n
         const part = have < BigInt(charge.balance_minor) ? have : BigInt(charge.balance_minor)
         if (!part) return fail(409, 'NO_CREDIT', 'no credit')
-        charge.balance_minor = (BigInt(charge.balance_minor) - part).toString(); this.credit[charge.student_id] = have - part
+        charge.balance_minor = (BigInt(charge.balance_minor) - part).toString(); charge.from_credit_minor = part.toString(); this.credit[charge.student_id] = have - part
       }
       return ok({ data: this.chargeDto(charge) })
     }

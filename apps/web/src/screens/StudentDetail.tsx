@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
-import type { AttendanceSummary, Charge, Payment, Reminder, Student } from '@denotika/contracts'
+import { useNavigate, useParams } from 'react-router-dom'
+import type { AttendanceSummary, Charge, ChargeUndo, Payment, Reminder, Student } from '@denotika/contracts'
 import { parseSom, phone as phoneSchema, studentPatchInput, validateAllocations } from '@denotika/contracts'
 import { formatSom } from '@denotika/contracts/money'
-import { Camera, Check, ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, PiggyBank, Send, Undo2, Wallet } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, Link2, MessageCircle, Pencil, Phone, PiggyBank, Send, Trash2, Undo2, Unlink2, Wallet } from 'lucide-react'
 import { api, apiPage, apiUpload, fetchAll, idemKey } from '../lib/api.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { prepareAvatar } from '../lib/image.ts'
@@ -15,6 +15,7 @@ import { ReverseSheet } from '../features/ReverseSheet.tsx'
 import { BirthDateField } from '../features/BirthDateField.tsx'
 import { SexChoice } from '../features/SexChoice.tsx'
 import { StudentStatus } from '../features/StudentStatus.tsx'
+import { StudentPlan } from '../features/StudentPlan.tsx'
 import { SEX } from '../lib/students.ts'
 import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, PaymentStatus, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
 import { ageFrom, currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
@@ -22,6 +23,15 @@ import { ATTENDANCE, longDay, MARK_TONE, rateTone } from '../lib/schedule.ts'
 import { haptic, openTelegramLink } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 import { t, tStored, tx } from '../lib/i18n.ts'
+
+/** What can be taken back on a charge. Monthly fees paid from the balance are
+ * automatic, so only collections can send that money back. */
+function chargeUndo(charge: Charge): ChargeUndo | null {
+  if (charge.cancelled_at) return null
+  if (charge.kind === 'refund') return 'refund'
+  if (BigInt(charge.written_off_minor ?? '0') > 0n) return 'write_off'
+  return charge.kind === 'collection' && BigInt(charge.from_credit_minor ?? '0') > 0n ? 'credit' : null
+}
 
 type Tab = 'payments' | 'charges' | 'attendance' | 'reminders'
 
@@ -51,13 +61,13 @@ function EditStudent({ student, onDone }: { student: Student; onDone: () => void
   const studentPhone = normalizePhone(phone)
   const parentPhoneValue = normalizePhone(parentPhone)
   const phoneOk = !studentPhone || phoneSchema.safeParse(studentPhone).success
-  const parentOk = phoneSchema.safeParse(parentPhoneValue).success
+  const parentOk = !parentPhoneValue || phoneSchema.safeParse(parentPhoneValue).success
 
   const save = useMutation({
     mutationFn: () => {
       const parsed = studentPatchInput.safeParse({
         full_name: fullName.trim(), phone: studentPhone || null, telegram: telegram.trim() || null,
-        parent_name: parentName.trim(), parent_phone: parentPhoneValue, relationship, notes, birth_date: birthDate || null, sex, ...(joinedOn ? { joined_on: joinedOn } : {}),
+        parent_name: parentName.trim(), parent_phone: parentPhoneValue || null, relationship, notes, birth_date: birthDate || null, sex, ...(joinedOn ? { joined_on: joinedOn } : {}),
       })
       if (!parsed.success) {
         const field = String(parsed.error.issues[0]?.path[0] ?? '')
@@ -85,14 +95,17 @@ function EditStudent({ student, onDone }: { student: Student; onDone: () => void
         <Field label={t('Telefon')}><Input inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!phoneOk} /></Field>
         <Field label="Telegram"><Input value={telegram} onChange={e => setTelegram(e.target.value)} placeholder="@username" autoCapitalize="off" autoCorrect="off" /></Field>
       </div>
+      {studentPhone !== (student.phone ?? '') && student.student_status === 'linked' && phoneOk && (
+        <p className="rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">{t('Raqam o‘zgarsa, o‘quvchi botdan uziladi. Keyin qayta ulashingiz mumkin.')}</p>
+      )}
       <Eyebrow className="block pt-1">{t('Ota-ona')}</Eyebrow>
       <Segmented label={t('Kim')} value={relationship} onChange={setRelationship} options={[{ value: 'mother', label: t('Ona') }, { value: 'father', label: t('Ota') }, { value: 'guardian', label: t('Vasiy') }]} />
       <div className="grid grid-cols-2 gap-2.5">
         <Field label={t('Ismi')}><Input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Nodira" /></Field>
         <Field label={t('Telefon')}><Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!parentOk} /></Field>
       </div>
-      {parentPhoneValue !== student.parent_phone && student.connection_status === 'linked' && parentOk && (
-        <p className="rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">{t('Raqam o‘zgarsa, ota-ona botdan uziladi va qayta ulanishi kerak bo‘ladi.')}</p>
+      {parentPhoneValue !== (student.parent_phone ?? '') && student.connection_status === 'linked' && parentOk && (
+        <p className="rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">{t('Raqam o‘zgarsa, ota-ona botdan uziladi. Keyin qayta ulashingiz mumkin.')}</p>
       )}
       <Field label={t('Izoh')} hint={`${notes.length}/1000`}>
         <Textarea rows={3} maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('Masalan: chap qo‘li jarohatlangan, seshanba kunlari kechikadi')} />
@@ -116,6 +129,7 @@ export function StudentDetail() {
   const [method, setMethod] = useState<'cash' | 'card_transfer'>('cash')
   const [error, setError] = useState('')
   const [invite, setInvite] = useState<{ link: string; role: 'parent' | 'student' } | null>(null)
+  const [unlinking, setUnlinking] = useState<'parent' | 'student' | null>(null)
   const [copied, setCopied] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -128,6 +142,8 @@ export function StudentDetail() {
   const [refundMethod, setRefundMethod] = useState<'cash' | 'card_transfer'>('cash')
   const [chargeAction, setChargeAction] = useState<Charge | null>(null)
   const [writeOff, setWriteOff] = useState<Charge | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const navigate = useNavigate()
   const [reversing, setReversing] = useState<Payment | null>(null)
   const [month, setMonth] = useState(currentMonth)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -202,6 +218,22 @@ export function StudentDetail() {
     onError: () => haptic('error'),
   })
 
+  const undoCharge = useMutation({
+    mutationFn: ({ id: chargeId, action }: { id: string; action: ChargeUndo }) => api('POST', `/charges/${chargeId}/undo`, { action }),
+    onSuccess: () => { haptic('success'); setChargeAction(null); invalidateMoney(queryClient, coachId) },
+    onError: () => haptic('error'),
+  })
+
+  const remove = useMutation({
+    mutationFn: () => api('DELETE', `/students/${id}`),
+    onSuccess: () => {
+      haptic('success')
+      void navigate('/app/students', { replace: true })
+      for (const key of ['students', 'dashboard', 'debtors', 'groups', 'group-members', 'collections', 'collection', 'charges']) void queryClient.invalidateQueries({ queryKey: [key, coachId] })
+    },
+    onError: () => haptic('error'),
+  })
+
   const createInvite = useMutation({
     mutationFn: (role: 'parent' | 'student') => {
       const s = student.data?.data
@@ -211,6 +243,17 @@ export function StudentDetail() {
     onSuccess: result => { haptic('success'); setCopied(false); setInvite(result) },
     onError: e => { setError(errorMessage(e)); haptic('error') },
   })
+
+  const unlink = useMutation({
+    mutationFn: (role: 'parent' | 'student') => api('DELETE', `/students/${id}/links/${role}`),
+    onSuccess: () => {
+      haptic('success'); setUnlinking(null)
+      void queryClient.invalidateQueries({ queryKey: ['student', coachId, id] })
+      void queryClient.invalidateQueries({ queryKey: ['students', coachId] })
+    },
+    onError: () => haptic('error'),
+  })
+  const askUnlink = (role: 'parent' | 'student') => { unlink.reset(); setUnlinking(role) }
 
   const photo = useMutation({
     mutationFn: async (file: File | null) => {
@@ -247,6 +290,9 @@ export function StudentDetail() {
   const creditMonths = monthly > 0n ? credit / monthly : 0n
   const parentLinked = data.connection_status === 'linked'
   const studentLinked = data.student_status === 'linked'
+  const undoAction = chargeAction && chargeUndo(chargeAction)
+  // The server also refuses when there is attendance; payments are already here.
+  const deletable = payments.isSuccess && studentPayments.length === 0
   const telegramUrl = data.telegram ? `https://t.me/${data.telegram}` : ''
   const age = data.birth_date ? ageFrom(data.birth_date) : null
   const birthdayToday = !!data.birth_date && data.birth_date.slice(5) === today.slice(5)
@@ -320,22 +366,30 @@ export function StudentDetail() {
             <div className="flex items-center gap-3 px-4 py-3.5">
               <div className="min-w-0 flex-1">
                 <Eyebrow>{RELATIONSHIPS[data.relationship] ?? t('Ota-ona')}{data.parent_name ? ` · ${data.parent_name}` : ''}</Eyebrow>
-                <p className="mt-0.5 truncate text-sm font-semibold">{formatPhone(data.parent_phone)}</p>
+                <p className="mt-0.5 truncate text-sm font-semibold">{data.parent_phone ? formatPhone(data.parent_phone) : <span className="font-normal text-hint">{t('Telefon yo‘q')}</span>}</p>
                 <p className={`flex items-center gap-1 text-xs ${parentLinked ? 'text-accent' : 'text-hint'}`}>
-                  {parentLinked ? <><Check size={13} aria-hidden="true" />{t('Botga ulangan — eslatmalar boradi')}</> : t('Ulanmagan — eslatmalar bormaydi')}
+                  {parentLinked ? <><Check size={13} aria-hidden="true" />{t('Botga ulangan — eslatmalar boradi')}</> : studentLinked ? t('Ulanmagan — eslatmalar o‘quvchiga boradi') : t('Ulanmagan — eslatmalar bormaydi')}
                 </p>
               </div>
-              <ContactAction label={t('Ota-onaga qo‘ng‘iroq')} href={`tel:${data.parent_phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>
-              {!parentLinked && <ContactAction label={t('Ota-onani botga ulash')} onClick={() => createInvite.mutate('parent')}><Link2 size={17} aria-hidden="true" /></ContactAction>}
+              {data.parent_phone && <ContactAction label={t('Ota-onaga qo‘ng‘iroq')} href={`tel:${data.parent_phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>}
+              {parentLinked && <ContactAction label={t('Ota-onani botdan uzish')} onClick={() => askUnlink('parent')}><Unlink2 size={17} className="text-hint" aria-hidden="true" /></ContactAction>}
+              {!data.parent_phone && <Button variant="ghost" onClick={() => setEditOpen(true)}>{t('Qo‘shish')}</Button>}
+              {data.parent_phone && !parentLinked && <ContactAction label={t('Ota-onani botga ulash')} onClick={() => createInvite.mutate('parent')}><Link2 size={17} aria-hidden="true" /></ContactAction>}
             </div>
             {data.phone && !studentLinked && (
               <button type="button" onClick={() => { haptic('light'); createInvite.mutate('student') }} className="press flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-accent">
                 <MessageCircle size={16} aria-hidden="true" />{t('O‘quvchining o‘zini ham botga ulash')}
               </button>
             )}
+            {studentLinked && (
+              <button type="button" onClick={() => { haptic('light'); askUnlink('student') }} className="press flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-hint">
+                <Unlink2 size={16} aria-hidden="true" />{t('O‘quvchini botdan uzish')}
+              </button>
+            )}
           </div>
           {error && !payOpen && <ErrorState message={error} />}
 
+          {data.status !== 'stopped' && <StudentPlan student={data} />}
           <StudentStatus student={data} />
 
           <button type="button" onClick={() => { haptic('light'); setEditOpen(true) }} className="press block w-full text-left">
@@ -382,19 +436,21 @@ export function StudentDetail() {
                   const late = !paid && charge.due_date < today
                   const forgiven = BigInt(charge.written_off_minor ?? '0') > 0n
                   const isRefund = charge.kind === 'refund'
+                  const cancelled = !!charge.cancelled_at
                   const body = (
                     <Card className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">{tStored(charge.title)}</p>
                         <p className="text-xs text-hint">{isRefund ? formatDateDisplay(charge.due_date) : `${t('Muddat')}: ${formatDateDisplay(charge.due_date)}`} · {formatSom(charge.amount_minor)} {t('so‘m')}</p>
                       </div>
-                      {isRefund && paid ? <Chip>{t('Qaytarildi')}</Chip>
+                      {cancelled ? <Chip>{t('Bekor qilingan')}</Chip>
+                        : isRefund && paid ? <Chip>{t('Qaytarildi')}</Chip>
                         : paid ? (forgiven ? <Chip>{t('Kechirildi')}</Chip> : <Chip tone="success">{t('To‘langan')}</Chip>)
                         : <span className={`num shrink-0 text-sm ${late ? 'text-danger' : 'text-text'}`}>−{formatSom(charge.balance_minor)}</span>}
                     </Card>
                   )
-                  return paid || isRefund ? <div key={charge.id}>{body}</div> : (
-                    <button key={charge.id} type="button" aria-label={t('{title}: amallar', { title: tStored(charge.title) })} className="press block w-full text-left" onClick={() => { haptic('light'); payFromCredit.reset(); setChargeAction(charge) }}>{body}</button>
+                  return cancelled || (paid && !chargeUndo(charge)) ? <div key={charge.id}>{body}</div> : (
+                    <button key={charge.id} type="button" aria-label={t('{title}: amallar', { title: tStored(charge.title) })} className="press block w-full text-left" onClick={() => { haptic('light'); payFromCredit.reset(); undoCharge.reset(); setChargeAction(charge) }}>{body}</button>
                   )
                 })}
               </div>
@@ -435,7 +491,7 @@ export function StudentDetail() {
               </div>
             )}
 
-            {tab === 'reminders' && (reminders.isPending ? <ListSkeleton rows={2} avatar={false} /> : reminders.isError ? <ErrorState error={reminders.error} onRetry={() => void reminders.refetch()} /> : reminderRows.length === 0 ? <Empty title={t('Eslatma yuborilmagan')} hint={parentLinked ? t('Avtomatik eslatmalar muddat yaqinlashganda yuboriladi.') : t('Ota-ona ulanmaguncha eslatmalar bormaydi.')} /> : (
+            {tab === 'reminders' && (reminders.isPending ? <ListSkeleton rows={2} avatar={false} /> : reminders.isError ? <ErrorState error={reminders.error} onRetry={() => void reminders.refetch()} /> : reminderRows.length === 0 ? <Empty title={t('Eslatma yuborilmagan')} hint={parentLinked || studentLinked ? t('Avtomatik eslatmalar muddat yaqinlashganda yuboriladi.') : t('Ota-ona yoki o‘quvchi ulanmaguncha eslatmalar bormaydi.')} /> : (
               <div className="space-y-2">
                 {reminderRows.map(item => {
                   const status = reminderStatus(item.status)
@@ -454,8 +510,25 @@ export function StudentDetail() {
               </div>
             ))}
           </section>
+
+          {deletable && (
+            <button type="button" onClick={() => { haptic('light'); remove.reset(); setDeleting(true) }} className="press flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-danger">
+              <Trash2 size={16} aria-hidden="true" />{t('O‘quvchini o‘chirish')}
+            </button>
+          )}
         </div>
       </div>
+
+      <ConfirmSheet
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        title={t('O‘quvchini o‘chirasizmi?')}
+        body={t('Xato qo‘shilgan o‘quvchi uchun. {name} va uning hisoblari butunlay o‘chadi, buni qaytarib bo‘lmaydi.', { name: data.full_name })}
+        confirmLabel={t('O‘chirish')}
+        loading={remove.isPending}
+        error={remove.error}
+        onConfirm={() => remove.mutate()}
+      />
 
       <Sheet open={payOpen} onClose={closePay} title={receipt ? t('Qabul qilindi') : t('To‘lov qabul qilish')}>
         {receipt ? (
@@ -545,6 +618,17 @@ export function StudentDetail() {
         </div>
       </Sheet>
 
+      <ConfirmSheet
+        open={unlinking !== null}
+        onClose={() => setUnlinking(null)}
+        title={unlinking === 'student' ? t('O‘quvchini botdan uzish') : t('Ota-onani botdan uzish')}
+        body={unlinking === 'student' ? t('O‘quvchi ilovada ma’lumotlarini ko‘rmaydi. Raqam saqlanadi, istalgan payt qayta ulashingiz mumkin.') : t('Ota-onaga eslatma va davomat xabarlari bormaydi. Raqam saqlanadi, istalgan payt qayta ulashingiz mumkin.')}
+        confirmLabel={t('Uzish')}
+        loading={unlink.isPending}
+        error={unlink.error}
+        onConfirm={() => { if (unlinking) unlink.mutate(unlinking) }}
+      />
+
       <ReverseSheet payment={reversing} onClose={() => setReversing(null)} />
 
       <ConfirmSheet
@@ -562,9 +646,10 @@ export function StudentDetail() {
         <Segmented label={t('Qanday')} value={refundMethod} onChange={setRefundMethod} options={[{ value: 'cash', label: t('Naqd') }, { value: 'card_transfer', label: t('Karta') }]} />
       </ConfirmSheet>
 
-      <Sheet open={!!chargeAction} onClose={() => setChargeAction(null)} title={chargeAction?.title ?? ''}>
+      <Sheet open={!!chargeAction} onClose={() => setChargeAction(null)} title={chargeAction ? tStored(chargeAction.title) : ''}>
         {chargeAction && (
           <div className="space-y-3">
+            {BigInt(chargeAction.balance_minor) > 0n && <>
             <p className="text-sm text-hint">{tx('Qoldiq: {amount} so‘m · muddat {date}', { amount: <span className="num text-text">{formatSom(chargeAction.balance_minor)}</span>, date: formatDateDisplay(chargeAction.due_date) })}</p>
             {credit > 0n && <p className="text-sm text-hint">{tx('Balansdan {amount} so‘m yechiladi.', { amount: <span className="num text-accent">{formatSom(String(credit < BigInt(chargeAction.balance_minor) ? credit : BigInt(chargeAction.balance_minor)))}</span> })}</p>}
             {credit > 0n && (
@@ -574,6 +659,20 @@ export function StudentDetail() {
             )}
             {payFromCredit.isError && <ErrorState error={payFromCredit.error} />}
             <Button full variant="ghost" onClick={() => { writeOffCharge.reset(); setWriteOff(chargeAction); setChargeAction(null) }}>{t('Qarzni kechirish')}</Button>
+            </>}
+            {undoAction && (
+              <>
+                <p className="text-sm text-hint">{{
+                  write_off: t('{amount} so‘m kechirilgan. Bekor qilinsa, yana qarz bo‘ladi.', { amount: formatSom(chargeAction.written_off_minor ?? '0') }),
+                  credit: t('{amount} so‘m balansdan to‘langan. Bekor qilinsa, pul balansga qaytadi.', { amount: formatSom(chargeAction.from_credit_minor ?? '0') }),
+                  refund: t('{amount} so‘m qaytarilgan. Bekor qilinsa, pul yana balansda bo‘ladi.', { amount: formatSom(chargeAction.amount_minor) }),
+                }[undoAction]}</p>
+                <Button full variant="ghost" loading={undoCharge.isPending} onClick={() => undoCharge.mutate({ id: chargeAction.id, action: undoAction })}>
+                  <Undo2 size={17} aria-hidden="true" />{{ write_off: t('Kechirishni bekor qilish'), credit: t('Pulni balansga qaytarish'), refund: t('Qaytarishni bekor qilish') }[undoAction]}
+                </Button>
+                {undoCharge.isError && <ErrorState error={undoCharge.error} />}
+              </>
+            )}
           </div>
         )}
       </Sheet>
@@ -582,7 +681,7 @@ export function StudentDetail() {
         open={!!writeOff}
         onClose={() => setWriteOff(null)}
         title={t('Qarzni kechirasizmi?')}
-        body={writeOff ? t('{title}: {amount} so‘m qarzdan olib tashlanadi va eslatmalar to‘xtaydi. Buni qaytarib bo‘lmaydi.', { title: writeOff.title, amount: formatSom(writeOff.balance_minor) }) : undefined}
+        body={writeOff ? t('{title}: {amount} so‘m qarzdan olib tashlanadi va eslatmalar to‘xtaydi. Keyin qaytarish mumkin.', { title: writeOff.title, amount: formatSom(writeOff.balance_minor) }) : undefined}
         confirmLabel={t('Kechirish')}
         loading={writeOffCharge.isPending}
         error={writeOffCharge.error}
@@ -592,7 +691,7 @@ export function StudentDetail() {
       <Sheet open={!!invite} onClose={() => setInvite(null)} title={t('Ulash havolasi')}>
         <p className="text-sm text-hint">
           {invite?.role === 'student'
-            ? t('Havolani o‘quvchining o‘ziga yuboring. Botda o‘z raqamini tasdiqlagach, hisobini ko‘ra oladi.')
+            ? t('Havolani o‘quvchining o‘ziga yuboring. Botda o‘z raqamini tasdiqlagach, hisobini ko‘ra oladi. Ota-ona ulanmagan bo‘lsa, eslatmalar ham unga boradi.')
             : t('Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.')}
         </p>
         <Card className="mt-3 break-all bg-bg p-3 text-xs text-hint">{invite?.link}</Card>
