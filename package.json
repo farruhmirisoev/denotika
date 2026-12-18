@@ -15,6 +15,7 @@
     "dev:local": "node scripts/dev-local.mjs",
     "dev:reset": "node scripts/dev-local.mjs reset",
     "dev:stop": "node scripts/dev-local.mjs stop",
+    "admin:delete": "node scripts/delete-account.mjs",
     "build": "npm run build --workspace @denotika/web",
     "typecheck": "npm run typecheck --workspace @denotika/web",
     "test": "vitest run",

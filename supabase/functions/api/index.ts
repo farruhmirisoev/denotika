@@ -20,6 +20,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'PUT', pattern: ['me', 'language'], handler: ctx => auth.putLanguage(ctx) },
   { method: 'GET', pattern: ['profile'], handler: ctx => coach.getProfile(ctx) },
   { method: 'PATCH', pattern: ['profile'], handler: ctx => coach.patchProfile(ctx) },
+  { method: 'DELETE', pattern: ['profile'], handler: ctx => coach.closeAccount(ctx) },
   { method: 'PUT', pattern: ['profile', 'absence-notify'], handler: ctx => schedule.setAbsenceNotify(ctx) },
   { method: 'GET', pattern: ['contexts'], handler: ctx => coach.getContexts(ctx) },
   { method: 'GET', pattern: ['dashboard'], handler: ctx => coach.getDashboard(ctx) },

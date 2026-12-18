@@ -126,6 +126,7 @@ paths:
   /profile:
     get: { summary: Coach profile, responses: { '200': { description: Coach } } }
     patch: { summary: 'Create or update the coach profile. Sign-up needs full_name only; city, sport, monthly_price_minor and timezone are optional, and later edits change only the fields sent' }
+    delete: { summary: 'Delete the coach account: archived, not erased. Access, billing and reminders stop; signing up again starts an empty account' }
   /dashboard:
     get:
       summary: Monthly collection summary (collected/expected/debt/arrears/counts)

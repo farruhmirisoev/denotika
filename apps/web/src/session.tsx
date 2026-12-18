@@ -22,6 +22,8 @@ type AuthState = {
   chooseLanguage: (language: Language) => Promise<void>
   refresh: () => void
   signOut: () => void
+  /** Delete (archive) the coach's account, then start over as a new visitor. */
+  closeAccount: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -99,6 +101,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void bootstrap.refetch()
   }, [queryClient, bootstrap])
 
+  const closeAccount = useCallback(async () => {
+    await api('DELETE', '/profile')
+    clearSession()
+    queryClient.clear()
+    void bootstrap.refetch()
+  }, [queryClient, bootstrap])
+
   const phase: AuthPhase = (() => {
     if (!isTelegram || !initData) return 'not-telegram'
     if (bootstrap.isError) return 'error'
@@ -120,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     chooseLanguage,
     refresh: () => { void bootstrap.refetch() },
     signOut,
+    closeAccount,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

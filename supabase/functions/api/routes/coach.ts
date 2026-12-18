@@ -69,6 +69,12 @@ export async function patchProfile(ctx: Ctx): Promise<Response> {
   const result = await rpc<Row>(db, 'save_profile', { p_data: data })
   return json({ data: result }, ctx)
 }
+/** The coach deletes their account: it is archived, not erased (see close_account). */
+export async function closeAccount(ctx: Ctx): Promise<Response> {
+  const { db } = await authed(ctx)
+  await rpc(db, 'close_account', { p_coach: coachId(ctx) })
+  return json({ ok: true }, ctx)
+}
 export async function getContexts(ctx: Ctx): Promise<Response> {
   const { session } = await authed(ctx)
   return json({ data: session.contexts }, ctx)

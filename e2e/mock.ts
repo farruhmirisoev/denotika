@@ -47,6 +47,8 @@ export class MockApi {
   readonly overrides = new Map<string, Reply>()
   linkStatus: 'pending' | 'active' = 'pending'
   onboarded = false
+  /** The coach deleted their account: the next session starts from the first page. */
+  closed = false
   private seq = 1000
   /** A coach who has set nothing up yet: no groups, plans or students. */
   blank = false
@@ -208,7 +210,7 @@ export class MockApi {
   language: string | null = null
   private session() {
     const base = { token: 'test-session-token', user_id: uuid(900), session_id: uuid(901), first_name: 'Sardor', phone: '+998900000000', language: this.language }
-    if (this.scenario === 'contact_required' && this.linkStatus !== 'active') return { ...base, status: 'contact_required', contexts: [], phone: null }
+    if ((this.scenario === 'contact_required' || this.closed) && this.linkStatus !== 'active') return { ...base, status: 'contact_required', contexts: [], phone: null }
     if (this.scenario === 'parent') return { ...base, status: 'active', contexts: [], first_name: 'Nodira' }
     if (this.scenario === 'onboarding' && !this.onboarded) return { ...base, status: 'active', contexts: [] }
     return { ...base, status: 'active', contexts: [this.coach()] }
@@ -254,6 +256,7 @@ export class MockApi {
         this.profile = { ...this.profile, ...(body as Partial<MockApi['profile']>) }
         return ok({ data: this.coach() })
       }
+      case 'DELETE /profile': this.closed = true; return ok({ ok: true })
       case 'GET /profile': return ok({ data: { ...this.coach(), absence_notify: this.absenceNotify } })
       case 'PUT /profile/absence-notify': this.absenceNotify = body?.enabled === true; return ok({ ok: true })
       case 'GET /schedule': {

@@ -519,3 +519,94 @@ describe('dashboard paid count', () => {
     }
   })
 })
+
+describe('closing and deleting an account', () => {
+  const tenantTables = async () => (await db.query<{ t: string }>(
+    "select c.table_schema||'.'||c.table_name as t from information_schema.columns c join information_schema.tables x using(table_schema,table_name) where x.table_type='BASE TABLE' and c.column_name='coach_id' and c.table_schema in ('public','private')")).rows.map(r => r.t)
+  const rowsOf = async (coach: string) => {
+    const left: Record<string, number> = {}
+    for (const t of await tenantTables()) {
+      const n = (await scalar(`select count(*)::int as n from ${t} where coach_id=$1`, [coach]))!.n as number
+      if (n) left[t] = n
+    }
+    return left
+  }
+  const SESSION = '50000000-0000-4000-8000-0000000000a1'
+
+  it('closing hides everything, keeps the data, and stops billing and reminders', async () => {
+    await db.exec('reset role')
+    await db.query("insert into private.telegram_connections(user_id,chat_id,phone,can_message,contact_verified_at) values($1,111,'+998901234500',true,now()) on conflict(user_id) do update set phone=excluded.phone,can_message=true", [ids.user])
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values($1,$2,'sa1','sa1',now()+interval '1 hour',true)", [SESSION, ids.user])
+    await db.query('update public.student_access set revoked_at=null where coach_id=$1 and user_id=$2', [ids.coach, ids.parent])
+    // Due yesterday and every day before it: would be billed and reminded.
+    const S = (await scalar("insert into public.students(coach_id,full_name,parent_phone) values($1,'Yopiq hisob','+998900000098') returning id", [ids.coach]))!.id
+    const P = (await scalar("insert into public.membership_plans(coach_id,name,amount_minor) values($1,'Yopiq reja',1000) returning id", [ids.coach]))!.id
+    await db.query('insert into public.subscriptions(coach_id,student_id,plan_id,amount_minor,starts_on) values($1,$2,$3,1000,current_date-40)', [ids.coach, S, P])
+    await db.query("insert into public.charges(coach_id,student_id,kind,title,amount_minor,due_date) values($1,$2,'subscription','Qarz',1000,current_date-3)", [ids.coach, S])
+    await db.query("insert into public.reminder_rules(coach_id,days_offset,local_time,template,enabled) values($1,1,'00:00','x',true) on conflict do nothing", [ids.coach])
+    const before = await rowsOf(ids.coach)
+
+    await asActor(ids.other, ids.session)
+    await expect(db.query('select public.close_account($1)', [ids.coach])).rejects.toThrow('FORBIDDEN')
+    await asActor(ids.user, SESSION)
+    await db.query('select public.close_account($1)', [ids.coach])
+    expect((await db.query('select id from public.students')).rows).toHaveLength(0)
+    await db.exec('reset role')
+
+    const after = await rowsOf(ids.coach)
+    expect(after).toEqual({ ...before, 'public.audit_logs': before['public.audit_logs'] + 1, 'public.coach_memberships': undefined })
+    expect((await scalar('select count(*)::int as n from public.student_access where coach_id=$1 and revoked_at is null', [ids.coach]))!.n).toBe(0)
+    expect((await scalar('select revoked_at is not null as r from private.telegram_sessions where id=$1', [SESSION]))!.r).toBe(true)
+    await db.query('select private.scan_reminders()')
+    const later = await rowsOf(ids.coach)
+    expect(later['public.charges']).toBe(after['public.charges'])
+    expect(later['public.reminder_logs']).toBe(after['public.reminder_logs'])
+  })
+
+  it('the same person signs up again with an empty account', async () => {
+    const boot = async (n: number) => (await scalar('select public.bootstrap_session(111,$1,$2,$3,$4) as r', ['Coach', `re-${n}`, `re-${n}`, Math.floor(Date.now() / 1000)]))!.r as { session_id: string; status: string; contexts: { id: string }[] }
+    expect(await boot(1)).toMatchObject({ status: 'contact_required', contexts: [] })
+    await db.query("select public.apply_telegram_update(990001,111,'Coach',111,'+998901234500',true,null)")
+    const again = await boot(2)
+    expect(again).toMatchObject({ status: 'active', contexts: [] })
+    await asActor(ids.user, again.session_id)
+    const fresh = (await scalar("select public.save_profile('{\"full_name\":\"Coach Yangi\"}') as r"))!.r as { id: string }
+    expect(fresh.id).not.toBe(ids.coach)
+    expect((await db.query('select id from public.students')).rows).toHaveLength(0)
+    await db.exec('reset role')
+    expect((await boot(3)).contexts.map(c => c.id)).toEqual([fresh.id])
+    expect((await scalar('select full_name from public.coaches where id=$1', [ids.coach]))!.full_name).not.toBe('Coach Yangi')
+  })
+
+  it('a coach who is also a parent elsewhere stays signed in as a parent', async () => {
+    await db.query("insert into public.app_users(id,telegram_id,first_name,verified_at) values('10000000-0000-4000-8000-0000000000b1',771,'Both',now())")
+    await db.query("insert into public.coaches(id,owner_id,full_name) values('20000000-0000-4000-8000-0000000000b1','10000000-0000-4000-8000-0000000000b1','Both')")
+    await db.query("insert into public.coach_memberships(coach_id,user_id) values('20000000-0000-4000-8000-0000000000b1','10000000-0000-4000-8000-0000000000b1')")
+    await db.query("insert into public.student_access(coach_id,student_id,user_id,role) values($1,$2,'10000000-0000-4000-8000-0000000000b1','parent')", [ids.otherCoach, ids.otherStudent])
+    await db.query("insert into private.telegram_sessions(id,user_id,token_hash,init_hash,expires_at,active) values('50000000-0000-4000-8000-0000000000b1','10000000-0000-4000-8000-0000000000b1','sb1','sb1',now()+interval '1 hour',true)")
+    await asActor('10000000-0000-4000-8000-0000000000b1', '50000000-0000-4000-8000-0000000000b1')
+    await db.query("select public.close_account('20000000-0000-4000-8000-0000000000b1')")
+    expect((await db.query('select id from public.students')).rows).toEqual([{ id: ids.otherStudent }])
+    await db.exec('reset role')
+  })
+
+  it('the admin delete erases one person completely and nobody else', async () => {
+    for (const fn of ['admin_find_account(bigint,text)', 'admin_delete_account(uuid,bigint)']) {
+      for (const role of ['anon', 'authenticated']) {
+        expect((await scalar(`select has_function_privilege('${role}','public.${fn}','execute') as allowed`))!.allowed).toBe(false)
+      }
+    }
+    const found = (await scalar('select public.admin_find_account(111) as r'))!.r as { coaches: { id: string }[] }[]
+    expect(found[0].coaches).toHaveLength(2)
+    const mine = found[0].coaches.map(c => c.id)
+    const other = await rowsOf(ids.otherCoach)
+    await expect(db.query('select public.admin_delete_account($1,222)', [ids.user])).rejects.toThrow('NOT_FOUND')
+    const result = (await scalar('select public.admin_delete_account($1,111) as r', [ids.user]))!.r as { coach_ids: string[] }
+    expect(result.coach_ids.sort()).toEqual(mine.sort())
+    for (const coach of mine) expect(await rowsOf(coach)).toEqual({})
+    expect((await scalar('select count(*)::int as n from public.coaches where owner_id=$1', [ids.user]))!.n).toBe(0)
+    expect((await scalar('select count(*)::int as n from public.app_users where id=$1', [ids.user]))!.n).toBe(0)
+    expect((await scalar('select count(*)::int as n from public.app_users where id=$1', [ids.parent]))!.n).toBe(1)
+    expect(await rowsOf(ids.otherCoach)).toEqual(other)
+  })
+})

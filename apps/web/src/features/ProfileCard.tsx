@@ -9,6 +9,7 @@ import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, ErrorState, Field, Input, Sheet } from '../ui.tsx'
 import { language as currentLanguage, t } from '../lib/i18n.ts'
 import { LanguageField } from './LanguageField.tsx'
+import { DeleteAccountSheet } from './DeleteAccountSheet.tsx'
 
 /** The coach's own profile: the name parents see, plus optional city and sport. */
 export function ProfileCard() {
@@ -16,6 +17,7 @@ export function ProfileCard() {
   const coach = coaches.find(item => item.id === coachId)
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [fullName, setFullName] = useState('')
   const [city, setCity] = useState('')
   const [sport, setSport] = useState('')
@@ -66,8 +68,12 @@ export function ProfileCard() {
           <LanguageField value={language} onChange={setLanguage} />
           {error && <ErrorState message={error} />}
           <Button type="submit" full loading={save.isPending}>{t('Saqlash')}</Button>
+          <button type="button" className="press block min-h-11 w-full text-sm font-semibold text-danger" onClick={() => { setOpen(false); setDeleting(true) }}>
+            {t('Hisobni o‘chirish')}
+          </button>
         </form>
       </Sheet>
+      {deleting && <DeleteAccountSheet onClose={() => setDeleting(false)} />}
     </>
   )
 }
