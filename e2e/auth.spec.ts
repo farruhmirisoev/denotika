@@ -64,7 +64,10 @@ test.describe('onboarding', () => {
   test.use({ scenario: 'onboarding' })
   test('signs up with the Telegram name in one tap', async ({ page, api }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Bir qadam qoldi' })).toBeVisible()
+    // The number is already confirmed: the welcome still shows, the phone step does not.
+    await expect(page.getByText('Xush kelibsiz, Ustoz!')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Ilova imkoniyatlari' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Raqamni ulashish' })).toHaveCount(0)
     await expect(page.getByLabel('Ismingiz')).toHaveValue('Sardor')
     await expect(page.getByPlaceholder('Toshkent')).toHaveCount(0)
     await page.getByLabel('Ismingiz').fill('Sardor Karimov')
@@ -72,6 +75,13 @@ test.describe('onboarding', () => {
 
     await expect(page.getByText('Sardor Karimov')).toBeVisible()
     expect(api.last('PATCH', '/profile')?.body).toEqual({ full_name: 'Sardor Karimov', timezone: 'Asia/Tashkent' })
+  })
+
+  test('keeps the tour and the button in reach on a small phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/')
+    await expect(page.getByRole('region', { name: 'Ilova imkoniyatlari' }).getByRole('heading', { name: 'Davomat' })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Boshlash' })).toBeInViewport({ ratio: 1 })
   })
 
   test('lists first steps on an empty dashboard', async ({ page, api }) => {
