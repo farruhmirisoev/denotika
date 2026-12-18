@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./money": "./src/money.ts",
-    "./reminder": "./src/reminder.ts"
+    "./reminder": "./src/reminder.ts",
+    "./language": "./src/language.ts"
   }
 }

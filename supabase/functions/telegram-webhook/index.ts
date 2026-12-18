@@ -1,12 +1,13 @@
 import { adminDb, rpc } from '../_shared/database.ts'
 import { ApiError, env, errorResponse, readJson } from '../_shared/http.ts'
 import { equalSecret, hashSecret, verifyOwnContact } from '../_shared/security.ts'
+import { supportedLanguage, type Language } from '../../../packages/contracts/src/language.ts'
 
 type Update = {
   update_id?: number
   message?: {
     message_id?: number
-    from?: { id?: number; first_name?: string }
+    from?: { id?: number; first_name?: string; language_code?: string }
     chat?: { id?: number; type?: string }
     contact?: { user_id?: number; phone_number?: string }
     text?: string
@@ -18,37 +19,73 @@ export type UpdateResult = { duplicate?: boolean; ok?: boolean; verified?: boole
 type Reply = { text: string; reply_markup?: Record<string, unknown> }
 
 const REMOVE_KEYBOARD = { remove_keyboard: true }
-const SHARE_PHONE = { keyboard: [[{ text: '📱 Telefon raqamni ulashish', request_contact: true }]], resize_keyboard: true, one_time_keyboard: true }
-const INVITE_ERRORS: Record<string, string> = {
-  PHONE_MISMATCH: 'Bu raqam murabbiy kiritgan raqamga mos kelmadi. Murabbiyingizdan raqamingizni tekshirib, yangi havola yuborishini so‘rang.',
-  INVITE_STALE: 'Murabbiy ma’lumotlarni o‘zgartirgan. Undan yangi havola so‘rang.',
-  INVALID_INVITE: 'Bu havola eskirgan yoki allaqachon ishlatilgan. Murabbiydan yangi havola so‘rang.',
+
+type Texts = {
+  share: string; open: string; about: string; start: string; help: string; invited: string; verified: string
+  linked(student: string | undefined, coach: string | undefined): string
+  mismatch: string; stale: string; invalid: string
+}
+const TEXTS: Record<Language, Texts> = {
+  uz: {
+    share: 'Telefon raqamni ulashish',
+    open: 'Ilovani ochish',
+    about: 'Denotika — murabbiylar uchun to‘lov, davomat va eslatmalar.',
+    start: 'Boshlash uchun ilovani oching.',
+    help: '/start — ilovani ochish\n/help — yordam\n\nOta-onalar: murabbiy yuborgan havolani oching va telefon raqamingizni ulashing — xabarlar shu chatga keladi.',
+    invited: 'Assalomu alaykum! Murabbiy sizni farzandingiz to‘lovlari va davomati haqida xabar olishga taklif qildi.\n\nTasdiqlash uchun pastdagi tugma orqali telefon raqamingizni ulashing.',
+    verified: 'Raqamingiz tasdiqlandi. Ilovaga qaytishingiz mumkin.',
+    linked: (student, coach) => `Siz ${student ?? 'farzandingiz'}ning ota-onasi sifatida ulandingiz${coach ? ` (murabbiy: ${coach})` : ''}.\n\nTo‘lov eslatmalari va davomat xabarlari shu chatga keladi. Boshqa hech narsa qilish shart emas.`,
+    mismatch: 'Bu raqam murabbiy kiritgan raqamga mos kelmadi. Murabbiyingizdan raqamingizni tekshirib, yangi havola yuborishini so‘rang.',
+    stale: 'Murabbiy ma’lumotlarni o‘zgartirgan. Undan yangi havola so‘rang.',
+    invalid: 'Bu havola eskirgan yoki allaqachon ishlatilgan. Murabbiydan yangi havola so‘rang.',
+  },
+  ru: {
+    share: 'Поделиться номером',
+    open: 'Открыть приложение',
+    about: 'Denotika — оплаты, посещаемость и напоминания для тренеров.',
+    start: 'Чтобы начать, откройте приложение.',
+    help: '/start — открыть приложение\n/help — помощь\n\nРодителям: откройте ссылку от тренера и поделитесь номером телефона — сообщения будут приходить в этот чат.',
+    invited: 'Здравствуйте! Тренер приглашает вас получать сообщения об оплатах и посещаемости вашего ребёнка.\n\nДля подтверждения поделитесь номером телефона с помощью кнопки ниже.',
+    verified: 'Номер подтверждён. Можно вернуться в приложение.',
+    linked: (student, coach) => `Вы подключены как родитель${student ? `. Ученик: ${student}` : ''}${coach ? `. Тренер: ${coach}` : ''}.\n\nНапоминания об оплате и сообщения о посещаемости будут приходить в этот чат. Больше ничего делать не нужно.`,
+    mismatch: 'Этот номер не совпадает с тем, который указал тренер. Попросите тренера проверить номер и прислать новую ссылку.',
+    stale: 'Тренер изменил данные. Попросите у него новую ссылку.',
+    invalid: 'Ссылка устарела или уже использована. Попросите у тренера новую.',
+  },
+  en: {
+    share: 'Share phone number',
+    open: 'Open the app',
+    about: 'Denotika: payments, attendance and reminders for coaches.',
+    start: 'Open the app to start.',
+    help: '/start — open the app\n/help — help\n\nParents: open the link from your coach and share your phone number. Messages arrive in this chat.',
+    invited: 'Hello! Your child’s coach invites you to get messages about payments and attendance.\n\nTo confirm, share your phone number with the button below.',
+    verified: 'Your number is confirmed. You can go back to the app.',
+    linked: (student, coach) => `You are connected as a parent${student ? ` of ${student}` : ''}${coach ? ` (coach: ${coach})` : ''}.\n\nPayment reminders and attendance messages arrive in this chat. There is nothing else to do.`,
+    mismatch: 'This number does not match the one your coach entered. Ask the coach to check it and send a new link.',
+    stale: 'The coach changed the details. Ask them for a new link.',
+    invalid: 'This link is old or already used. Ask the coach for a new one.',
+  },
 }
 
 // What the bot says back. Parents never need the Mini App: an invite link and
 // a phone share in this chat are enough to receive payment and attendance
 // messages. Coaches get one message with a button that opens the app.
-export function botReply(message: { text?: string; contact: boolean; invite: boolean }, result: UpdateResult, appUrl: string): Reply | null {
+export function botReply(message: { text?: string; contact: boolean; invite: boolean }, result: UpdateResult, appUrl: string, language: Language = 'uz'): Reply | null {
   if (result.duplicate) return null
+  const say = TEXTS[language]
   if (result.invite) {
     const invite = result.invite
-    if (invite.ok) {
-      const coach = invite.coach_name ? ` (murabbiy: ${invite.coach_name})` : ''
-      return { text: `✅ Siz ${invite.student_name ?? 'farzandingiz'}ning ota-onasi sifatida ulandingiz${coach}.\n\nTo‘lov eslatmalari va davomat xabarlari shu chatga keladi. Boshqa hech narsa qilish shart emas.`, reply_markup: REMOVE_KEYBOARD }
-    }
-    return { text: INVITE_ERRORS[invite.code ?? ''] ?? INVITE_ERRORS.INVALID_INVITE, reply_markup: REMOVE_KEYBOARD }
+    if (invite.ok) return { text: `✅ ${say.linked(invite.student_name, invite.coach_name)}`, reply_markup: REMOVE_KEYBOARD }
+    return { text: invite.code === 'PHONE_MISMATCH' ? say.mismatch : invite.code === 'INVITE_STALE' ? say.stale : say.invalid, reply_markup: REMOVE_KEYBOARD }
   }
   if (message.invite && !result.verified) {
-    return { text: 'Assalomu alaykum! Murabbiy sizni farzandingiz to‘lovlari va davomati haqida xabar olishga taklif qildi.\n\nTasdiqlash uchun pastdagi tugma orqali telefon raqamingizni ulashing.', reply_markup: SHARE_PHONE }
+    return { text: say.invited, reply_markup: { keyboard: [[{ text: `📱 ${say.share}`, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } }
   }
-  if (message.contact) return { text: '✅ Raqamingiz tasdiqlandi. Ilovaga qaytishingiz mumkin.', reply_markup: REMOVE_KEYBOARD }
+  if (message.contact) return { text: `✅ ${say.verified}`, reply_markup: REMOVE_KEYBOARD }
   if (message.text?.startsWith('/start')) {
-    const text = 'Denotika — murabbiylar uchun to‘lov, davomat va eslatmalar.'
-    return appUrl ? { text: `${text} Boshlash uchun ilovani oching.`, reply_markup: { inline_keyboard: [[{ text: 'Ilovani ochish', web_app: { url: appUrl } }]] } } : { text }
+    return appUrl ? { text: `${say.about} ${say.start}`, reply_markup: { inline_keyboard: [[{ text: say.open, web_app: { url: appUrl } }]] } } : { text: say.about }
   }
-  if (message.text?.startsWith('/help')) {
-    return { text: 'Denotika — murabbiylar uchun to‘lov, davomat va eslatmalar.\n\n/start — ilovani ochish\n/help — yordam\n\nOta-onalar: murabbiy yuborgan havolani oching va telefon raqamingizni ulashing — xabarlar shu chatga keladi.' }
-  }
+  if (message.text?.startsWith('/help')) return { text: `${say.about}\n\n${say.help}` }
   return null
 }
 
@@ -82,7 +119,11 @@ export async function handleWebhook(request: Request): Promise<Response> {
       p_can_message: message.chat.type === 'private',
       p_invite_hash: inviteHash,
     })
-    const reply = message.chat.type === 'private' ? botReply({ text: message.text, contact: !!message.contact, invite: !!inviteHash }, result, Deno.env.get('TELEGRAM_APP_URL') ?? '') : null
+    // The update is already applied: a failed language lookup must not cost the reply.
+    const language = supportedLanguage(result.duplicate ? null : await rpc<string>(adminDb(), 'touch_language', {
+      p_telegram: message.from.id, p_language: supportedLanguage(message.from.language_code),
+    }).catch(() => message.from?.language_code)) ?? 'uz'
+    const reply = message.chat.type === 'private' ? botReply({ text: message.text, contact: !!message.contact, invite: !!inviteHash }, result, Deno.env.get('TELEGRAM_APP_URL') ?? '', language) : null
     if (reply) {
       await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/sendMessage`, {
         method: 'POST',

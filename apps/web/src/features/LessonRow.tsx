@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import type { CalendarLesson } from '@denotika/contracts'
 import { Card, RunLoader } from '../ui.tsx'
 import { lessonState } from '../lib/schedule.ts'
+import { t } from '../lib/i18n.ts'
 
 /** One lesson row: time column, group, state. Shared with the Bosh "Bugun" card. */
 export function LessonRow({ lesson, onOpen, busy }: { lesson: CalendarLesson; onOpen: () => void; busy?: boolean }) {
@@ -17,7 +18,7 @@ export function LessonRow({ lesson, onOpen, busy }: { lesson: CalendarLesson; on
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{lesson.group_name}</p>
           <p className={`truncate text-xs ${state.tone === 'danger' ? 'text-danger' : state.tone === 'warning' ? 'text-warning' : state.tone === 'success' ? 'text-success' : 'text-hint'}`}>
-            {state.text}{lesson.extra ? ' · qo‘shimcha' : lesson.moved ? ' · ko‘chirilgan' : ''}
+            {state.text}{lesson.extra ? ` · ${t('qo‘shimcha')}` : lesson.moved ? ` · ${t('ko‘chirilgan')}` : ''}
           </p>
         </div>
         {busy ? <RunLoader size={16} /> : <ChevronRight size={16} className="shrink-0 text-hint" aria-hidden="true" />}

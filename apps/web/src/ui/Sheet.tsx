@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { haptic } from '../lib/telegram.ts'
+import { t } from '../lib/i18n.ts'
 
 // Reusable Telegram-style bottom sheet: backdrop, slide-up animation, Esc/backdrop
 // close, body scroll lock, focus trap and restore. Presentational only.
@@ -50,7 +51,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         <div className="sheet-handle" aria-hidden="true" />
         <div className="sheet-header">
           <span className="sheet-title">{title}</span>
-          <button type="button" className="sheet-close" onClick={() => { haptic('light'); onClose() }} aria-label="Yopish">
+          <button type="button" className="sheet-close" onClick={() => { haptic('light'); onClose() }} aria-label={t('Yopish')}>
             <X size={18} />
           </button>
         </div>

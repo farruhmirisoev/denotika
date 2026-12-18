@@ -2,13 +2,14 @@ import { useId, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { Sheet } from './Sheet.tsx'
 import { haptic } from '../lib/telegram.ts'
+import { t } from '../lib/i18n.ts'
 
 export type Option = { value: string; label: string }
 
 // Sleek replacement for the native <select>: a field-like trigger that opens a
 // bottom sheet of options with a checkmark on the active one.
 export function Select({
-  value, onChange, options, placeholder = 'Tanlang…', title = 'Tanlang', disabled,
+  value, onChange, options, placeholder = t('Tanlang…'), title = t('Tanlang'), disabled,
 }: {
   value: string
   onChange: (value: string) => void

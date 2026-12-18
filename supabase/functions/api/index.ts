@@ -17,6 +17,7 @@ const routes: { method: string; pattern: string[]; handler: Handler }[] = [
   { method: 'POST', pattern: ['auth', 'otp', 'verify'], handler: ctx => auth.otpVerify(ctx) },
   { method: 'POST', pattern: ['profile', 'telegram', 'revoke'], handler: ctx => auth.revokeTelegram(ctx) },
   { method: 'POST', pattern: ['invites', 'redeem'], handler: ctx => auth.redeemInvite(ctx) },
+  { method: 'PUT', pattern: ['me', 'language'], handler: ctx => auth.putLanguage(ctx) },
   { method: 'GET', pattern: ['profile'], handler: ctx => coach.getProfile(ctx) },
   { method: 'PATCH', pattern: ['profile'], handler: ctx => coach.patchProfile(ctx) },
   { method: 'PUT', pattern: ['profile', 'absence-notify'], handler: ctx => schedule.setAbsenceNotify(ctx) },

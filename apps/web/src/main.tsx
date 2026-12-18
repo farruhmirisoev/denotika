@@ -12,7 +12,10 @@ if (import.meta.env.DEV && import.meta.env.VITE_DEV_BOT_TOKEN && !window.Telegra
 
 // Imported after the stand-in is in place: lib/telegram.ts reads
 // window.Telegram when it first loads.
-const { default: App } = await import('./App.tsx')
+const [{ default: App }] = await Promise.all([
+  import('./App.tsx'),
+  import('./lib/i18n.ts').then(i18n => i18n.startLanguage()),
+])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

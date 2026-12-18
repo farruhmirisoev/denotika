@@ -1,6 +1,9 @@
 // Denotika mark: a running-track "D" (open at the start line) with two ledger
 // bars, leaning forward 9°. `animated` traces the track, slides the bars and
 // runs a pace dot around it (CSS + SMIL; reduced-motion users get it static).
+
+import { t } from '../lib/i18n.ts'
+
 const TRACK = 'M24 12H32A20 20 0 0 1 32 52H14V22'
 
 type LogoProps = {
@@ -72,7 +75,7 @@ export function RunLoader({ size = 18, className = '' }: { size?: number; classN
 /** In-page brand loader (route chunks, first loads without a skeleton). */
 export function BrandLoader({ label }: { label?: string }) {
   return (
-    <div className="flex min-h-[45vh] flex-col items-center justify-center gap-3 text-accent" role="status" aria-label={label ?? 'Yuklanmoqda'}>
+    <div className="flex min-h-[45vh] flex-col items-center justify-center gap-3 text-accent" role="status" aria-label={label ?? t('Yuklanmoqda')}>
       <RunLoader size={46} />
       {label && <span className="text-sm text-hint">{label}</span>}
     </div>
@@ -82,11 +85,11 @@ export function BrandLoader({ label }: { label?: string }) {
 /** Full-screen brand loader shown while the app starts. */
 export function Splash({ label }: { label?: string }) {
   return (
-    <div className="relative flex min-h-full flex-col items-center justify-center gap-7 overflow-hidden px-8" role="status" aria-label={label ?? 'Yuklanmoqda'}>
+    <div className="relative flex min-h-full flex-col items-center justify-center gap-7 overflow-hidden px-8" role="status" aria-label={label ?? t('Yuklanmoqda')}>
       <Logo size={132} animated label="Denotika" />
       <div className="flex flex-col items-center gap-2">
         <Wordmark className="text-[2rem]" />
-        <span className="text-[0.68rem] font-semibold uppercase tracking-[0.34em] text-hint">Murabbiy uchun</span>
+        <span className="text-[0.68rem] font-semibold uppercase tracking-[0.34em] text-hint">{t('Murabbiy uchun')}</span>
       </div>
       <div className="absolute inset-x-0 bottom-24 flex flex-col items-center gap-3">
         <div className="h-[3px] w-28 overflow-hidden rounded-full bg-surface">

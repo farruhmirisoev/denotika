@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api.ts'
 import { Button, Card, Logo, RunLoader, Screen } from '../ui.tsx'
 import { haptic, openBotChat, requestContact } from '../lib/telegram.ts'
+import { t } from '../lib/i18n.ts'
 
 type Step = 'idle' | 'waiting' | 'declined' | 'unsupported'
 
@@ -33,24 +34,24 @@ export function Verify() {
   }
 
   return (
-    <Screen title="Tasdiqlash" subtitle="Bir marta raqamingizni ulashing">
+    <Screen title={t('Tasdiqlash')} subtitle={t('Bir marta raqamingizni ulashing')}>
       <div className="flex justify-center py-3"><Logo size={88} animated label="Denotika" /></div>
       <Card>
         <div className="space-y-3">
           {step === 'unsupported' ? (
             <>
               <p className="text-sm text-hint">
-                Telegram ilovangiz bu oynani qo‘llamaydi. Bot chatiga o‘ting va “Telefon raqamni ulashish” tugmasini bosing — ilova o‘zi davom etadi.
+                {t('Telegram ilovangiz bu oynani qo‘llamaydi. Bot chatiga o‘ting va “Telefon raqamni ulashish” tugmasini bosing — ilova o‘zi davom etadi.')}
               </p>
-              <Button full onClick={openBotChat}>Botni ochish</Button>
+              <Button full onClick={openBotChat}>{t('Botni ochish')}</Button>
             </>
           ) : step === 'waiting' ? (
-            <div role="status" className="flex items-center gap-2 text-sm text-hint"><span className="text-accent"><RunLoader size={18} /></span> Raqam tasdiqlanmoqda…</div>
+            <div role="status" className="flex items-center gap-2 text-sm text-hint"><span className="text-accent"><RunLoader size={18} /></span> {t('Raqam tasdiqlanmoqda…')}</div>
           ) : (
             <>
-              <p className="text-sm text-hint">Parol kerak emas: Telegram raqamingiz shu hisobga bog‘lanadi.</p>
-              {step === 'declined' && <p role="alert" className="text-sm text-warning">Raqam ulashilmadi. Davom etish uchun qayta urinib ko‘ring.</p>}
-              <Button full onClick={() => void share()}>Raqamni ulashish</Button>
+              <p className="text-sm text-hint">{t('Parol kerak emas: Telegram raqamingiz shu hisobga bog‘lanadi.')}</p>
+              {step === 'declined' && <p role="alert" className="text-sm text-warning">{t('Raqam ulashilmadi. Davom etish uchun qayta urinib ko‘ring.')}</p>}
+              <Button full onClick={() => void share()}>{t('Raqamni ulashish')}</Button>
             </>
           )}
         </div>

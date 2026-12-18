@@ -7,6 +7,7 @@ import { useAuth } from '../session.tsx'
 import { Card, Screen, Skeleton } from '../ui.tsx'
 import type { LucideIcon } from 'lucide-react'
 import { ProfileCard } from '../features/ProfileCard.tsx'
+import { t } from '../lib/i18n.ts'
 
 type Entry = { to: string; title: string; hint: string; icon: LucideIcon; meta?: string }
 
@@ -22,14 +23,14 @@ export function More() {
   const activeRules = rules.data?.data.filter(rule => rule.enabled).length
   const activePlans = plans.data?.data.filter(plan => !plan.archived_at).length
   const entries: Entry[] = [
-    { to: '/app/collections', title: 'Yig‘imlar', hint: 'Turnir, imtihon va boshqa bir martalik to‘lovlar', icon: Trophy, meta: dashboard.data ? `${dashboard.data.data.active_collections} faol` : undefined },
-    { to: '/app/reminders', title: 'Eslatmalar', hint: 'Ota-onalarga avtomatik to‘lov eslatmalari', icon: Bell, meta: activeRules !== undefined ? `${activeRules} yoqilgan` : undefined },
-    { to: '/app/groups', title: 'Guruhlar', hint: 'O‘quvchilarni guruhlarga ajrating', icon: Users2, meta: groups.data ? `${groups.data.data.length} ta` : undefined },
-    { to: '/app/plans', title: 'Rejalar', hint: 'Oylik to‘lov tariflari', icon: Layers, meta: activePlans !== undefined ? `${activePlans} ta` : undefined },
+    { to: '/app/collections', title: t('Yig‘imlar'), hint: t('Turnir, imtihon va boshqa bir martalik to‘lovlar'), icon: Trophy, meta: dashboard.data ? t('{n} faol', { n: dashboard.data.data.active_collections }) : undefined },
+    { to: '/app/reminders', title: t('Eslatmalar'), hint: t('Ota-onalarga avtomatik to‘lov eslatmalari'), icon: Bell, meta: activeRules !== undefined ? t('{n} yoqilgan', { n: activeRules }) : undefined },
+    { to: '/app/groups', title: t('Guruhlar'), hint: t('O‘quvchilarni guruhlarga ajrating'), icon: Users2, meta: groups.data ? t('{n} ta', { n: groups.data.data.length }) : undefined },
+    { to: '/app/plans', title: t('Rejalar'), hint: t('Oylik to‘lov tariflari'), icon: Layers, meta: activePlans !== undefined ? t('{n} ta', { n: activePlans }) : undefined },
   ]
 
   return (
-    <Screen title="Ko‘proq">
+    <Screen title={t('Ko‘proq')}>
       <ProfileCard />
       <div className="space-y-2.5">
         {entries.map(entry => {

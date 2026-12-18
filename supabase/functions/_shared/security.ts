@@ -11,7 +11,7 @@ export function equalSecret(a: string, b: string): boolean {
   return mismatch === 0
 }
 export function randomToken(): string { return hex(crypto.getRandomValues(new Uint8Array(32)).buffer) }
-export async function validateInitData(raw: string, token: string, now = Math.floor(Date.now() / 1000)): Promise<{ user: { id: number; first_name: string; last_name?: string }; authDate: number }> {
+export async function validateInitData(raw: string, token: string, now = Math.floor(Date.now() / 1000)): Promise<{ user: { id: number; first_name: string; last_name?: string; language_code?: string }; authDate: number }> {
   if (!raw || raw.length > 16384 || !token) throw new Error('INVALID_TELEGRAM_AUTH')
   const params = new URLSearchParams(raw)
   const keys = [...params.keys()]

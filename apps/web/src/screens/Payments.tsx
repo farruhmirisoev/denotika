@@ -11,9 +11,10 @@ import { haptic } from '../lib/telegram.ts'
 import { useAuth } from '../session.tsx'
 import { ReverseSheet } from '../features/ReverseSheet.tsx'
 import { Avatar, Button, Card, Chip, Empty, ErrorState, Eyebrow, FilterChips, HeroAmount, ListSkeleton, LoadMore, Row, Screen, SearchField, Select, Sheet, Skeleton } from '../ui.tsx'
+import { t, tStored, type Key } from '../lib/i18n.ts'
 
 type MethodFilter = 'all' | 'cash' | 'card_transfer' | 'reversed'
-const METHOD_LABEL = { cash: 'Naqd', card_transfer: 'Karta' } as const
+const METHOD_LABEL: Record<Payment['method'], Key> = { cash: 'Naqd', card_transfer: 'Karta' }
 
 function useDebounced<T>(value: T, ms = 300): T {
   const [debounced, setDebounced] = useState(value)
@@ -83,9 +84,9 @@ export function Payments() {
     return out
   }, [rows])
 
-  const t = totals.data?.data
-  const cash = BigInt(t?.cash_minor ?? '0')
-  const card = BigInt(t?.card_minor ?? '0')
+  const sums = totals.data?.data
+  const cash = BigInt(sums?.cash_minor ?? '0')
+  const card = BigInt(sums?.card_minor ?? '0')
   const sum = cash + card
   const cashShare = sum > 0n ? Number((cash * 1000n) / sum) / 1000 : 0
   const atCurrent = month >= currentMonth()
@@ -93,30 +94,30 @@ export function Payments() {
   const filtered = !!(q || group || filter !== 'all')
 
   return (
-    <Screen title="To‘lovlar">
+    <Screen title={t('To‘lovlar')}>
       <Card className="space-y-4 p-5">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            aria-label="Oldingi oy"
+            aria-label={t('Oldingi oy')}
             onClick={() => { haptic('selection'); update({ month: shiftMonth(allTime ? currentMonth() : month, allTime ? 0 : -1) }) }}
             className="press flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong bg-surface"
           >
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
           <div className="min-w-0 text-center">
-            <p className="display text-lg leading-none">{range ? range.label : 'Barcha vaqt'}</p>
+            <p className="display text-lg leading-none">{range ? range.label : t('Barcha vaqt')}</p>
             <button
               type="button"
               onClick={() => { haptic('selection'); update({ month: allTime ? null : 'all' }) }}
               className="mt-1.5 text-xs font-semibold text-hint underline-offset-2 hover:underline"
             >
-              {allTime ? 'Shu oyga qaytish' : 'Barcha vaqt'}
+              {allTime ? t('Shu oyga qaytish') : t('Barcha vaqt')}
             </button>
           </div>
           <button
             type="button"
-            aria-label="Keyingi oy"
+            aria-label={t('Keyingi oy')}
             disabled={allTime || atCurrent}
             onClick={() => { haptic('selection'); update({ month: shiftMonth(month, 1) }) }}
             className="press flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong bg-surface disabled:opacity-30"
@@ -126,15 +127,15 @@ export function Payments() {
         </div>
 
         <div>
-          <Eyebrow>{filtered ? 'Tanlangan to‘lovlar' : 'Jami tushum'}</Eyebrow>
+          <Eyebrow>{filtered ? t('Tanlangan to‘lovlar') : t('Jami tushum')}</Eyebrow>
           <div className="mt-1.5">
-            {totals.isPending ? <Skeleton className="h-10 w-48" /> : totals.isError ? <p className="text-sm text-hint">Jami summani yuklab bo‘lmadi</p> : <HeroAmount minor={t?.total_minor ?? '0'} tone="accent" />}
+            {totals.isPending ? <Skeleton className="h-10 w-48" /> : totals.isError ? <p className="text-sm text-hint">{t('Jami summani yuklab bo‘lmadi')}</p> : <HeroAmount minor={sums?.total_minor ?? '0'} tone="accent" />}
           </div>
           <p className="mt-1.5 text-sm text-hint">
-            {t ? `${t.count} ta to‘lov` : ' '}
-            {t && t.reversed_count > 0 && filter !== 'reversed' && (
+            {sums ? t('{n} ta to‘lov', { n: sums.count }) : ' '}
+            {sums && sums.reversed_count > 0 && filter !== 'reversed' && (
               <button type="button" onClick={() => { haptic('selection'); update({ f: 'reversed' }) }} className="ml-2 font-semibold text-danger">
-                · {t.reversed_count} ta bekor qilingan
+                · {t('{n} ta bekor qilingan', { n: sums.reversed_count })}
               </button>
             )}
           </p>
@@ -147,37 +148,37 @@ export function Payments() {
               <div className="h-full flex-1 bg-[#5a626e]" />
             </div>
             <div className="flex justify-between gap-2 text-xs text-hint">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />Naqd <b className="num font-semibold text-text">{formatSomCompact(t!.cash_minor)}</b></span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#5a626e]" />Karta <b className="num font-semibold text-text">{formatSomCompact(t!.card_minor)}</b></span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />{t('Naqd')} <b className="num font-semibold text-text">{formatSomCompact(sums!.cash_minor)}</b></span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#5a626e]" />{t('Karta')} <b className="num font-semibold text-text">{formatSomCompact(sums!.card_minor)}</b></span>
             </div>
           </div>
         )}
       </Card>
 
       <div className="space-y-3">
-        <SearchField value={search} onChange={setSearch} placeholder="O‘quvchi ismi" />
+        <SearchField value={search} onChange={setSearch} placeholder={t('O‘quvchi ismi')} />
         <FilterChips
-          label="To‘lov turi"
+          label={t('To‘lov turi')}
           value={filter}
           onChange={value => update({ f: value === 'all' ? null : value })}
-          options={[{ id: 'all', label: 'Hammasi' }, { id: 'cash', label: 'Naqd' }, { id: 'card_transfer', label: 'Karta' }, { id: 'reversed', label: 'Bekor qilingan' }]}
+          options={[{ id: 'all', label: t('Hammasi') }, { id: 'cash', label: t('Naqd') }, { id: 'card_transfer', label: t('Karta') }, { id: 'reversed', label: t('Bekor qilingan|many') }]}
         />
         {groupOptions.length > 0 && (
           <Select
             value={group}
             onChange={value => update({ group: value || null })}
-            title="Guruh"
-            placeholder="Barcha guruhlar"
-            options={[{ value: '', label: 'Barcha guruhlar' }, ...groupOptions.map(g => ({ value: g.id, label: g.name }))]}
+            title={t('Guruh')}
+            placeholder={t('Barcha guruhlar')}
+            options={[{ value: '', label: t('Barcha guruhlar') }, ...groupOptions.map(g => ({ value: g.id, label: g.name }))]}
           />
         )}
       </div>
 
       {list.isPending ? <ListSkeleton rows={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : rows.length === 0 ? (
         <Empty
-          title={filtered ? 'Hech narsa topilmadi' : allTime ? 'Hali to‘lov yo‘q' : 'Bu oyda to‘lov yo‘q'}
-          hint={filtered ? 'Filtrlarni o‘zgartirib ko‘ring.' : 'To‘lovni o‘quvchi sahifasida «To‘lov olish» orqali qabul qiling.'}
-          action={filtered ? <Button variant="ghost" onClick={() => { setSearch(''); update({ f: null, group: null, q: null }) }}>Filtrlarni tozalash</Button> : undefined}
+          title={filtered ? t('Hech narsa topilmadi') : allTime ? t('Hali to‘lov yo‘q') : t('Bu oyda to‘lov yo‘q')}
+          hint={filtered ? t('Filtrlarni o‘zgartirib ko‘ring.') : t('To‘lovni o‘quvchi sahifasida «To‘lov olish» orqali qabul qiling.')}
+          action={filtered ? <Button variant="ghost" onClick={() => { setSearch(''); update({ f: null, group: null, q: null }) }}>{t('Filtrlarni tozalash')}</Button> : undefined}
         />
       ) : (
         <div className="space-y-4">
@@ -193,13 +194,13 @@ export function Payments() {
                     <Avatar name={payment.full_name} size={38} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{payment.full_name}</p>
-                      <p className="truncate text-xs text-hint">{payment.titles || (BigInt(payment.credit_minor ?? '0') > 0n ? 'Oldindan · balansga' : METHOD_LABEL[payment.method])}</p>
+                      <p className="truncate text-xs text-hint">{payment.titles || (BigInt(payment.credit_minor ?? '0') > 0n ? t('Oldindan · balansga') : t(METHOD_LABEL[payment.method]))}</p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className={`num text-[0.95rem] ${payment.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(payment.amount_minor)}</p>
                       <p className="flex items-center justify-end gap-1 text-[0.7rem] text-hint">
                         {payment.method === 'cash' ? <Banknote size={12} aria-hidden="true" /> : <CreditCard size={12} aria-hidden="true" />}
-                        {payment.reversed_at ? 'Bekor qilingan' : timeOf(payment.received_at)}
+                        {payment.reversed_at ? t('Bekor qilingan') : timeOf(payment.received_at)}
                       </p>
                     </div>
                   </Card>
@@ -211,26 +212,26 @@ export function Payments() {
         </div>
       )}
 
-      <Sheet open={!!selected} onClose={() => setSelected(null)} title="To‘lov">
+      <Sheet open={!!selected} onClose={() => setSelected(null)} title={t('To‘lov')}>
         {selected && (
           <div className="space-y-4">
             <div>
-              <p className={`num text-[2rem] leading-none ${selected.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(selected.amount_minor)} <span className="text-base text-hint no-underline">so‘m</span></p>
-              <div className="mt-2">{selected.reversed_at ? <Chip tone="danger">Bekor qilingan</Chip> : <Chip tone="success">Qabul qilingan</Chip>}</div>
+              <p className={`num text-[2rem] leading-none ${selected.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(selected.amount_minor)} <span className="text-base text-hint no-underline">{t('so‘m')}</span></p>
+              <div className="mt-2">{selected.reversed_at ? <Chip tone="danger">{t('Bekor qilingan')}</Chip> : <Chip tone="success">{t('Qabul qilingan')}</Chip>}</div>
             </div>
             <div className="divide-y divide-border rounded-2xl border border-border-strong bg-bg px-3.5 py-1">
-              <Row label="O‘quvchi" value={selected.full_name} />
-              <Row label="Sana" value={formatInstant(selected.received_at, true)} />
-              <Row label="Usul" value={selected.method === 'cash' ? 'Naqd' : 'Karta o‘tkazmasi'} />
-              {selected.titles && <Row label="Nima uchun" value={<span className="block max-w-[12rem] text-right">{selected.titles}</span>} />}
-              {selected.reversed_at && <Row label="Bekor qilingan" value={formatInstant(selected.reversed_at, true)} tone="danger" />}
-              {selected.reversal_reason && <Row label="Sabab" value={<span className="block max-w-[12rem] text-right">{selected.reversal_reason}</span>} />}
+              <Row label={t('O‘quvchi')} value={selected.full_name} />
+              <Row label={t('Sana')} value={formatInstant(selected.received_at, true)} />
+              <Row label={t('Usul')} value={selected.method === 'cash' ? t('Naqd') : t('Karta o‘tkazmasi')} />
+              {selected.titles && <Row label={t('Nima uchun')} value={<span className="block max-w-[12rem] text-right">{selected.titles}</span>} />}
+              {selected.reversed_at && <Row label={t('Bekor qilingan')} value={formatInstant(selected.reversed_at, true)} tone="danger" />}
+              {selected.reversal_reason && <Row label={t('Sabab')} value={<span className="block max-w-[12rem] text-right">{tStored(selected.reversal_reason)}</span>} />}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <Link to={`/app/students/${selected.student_id}`} className="btn btn-ghost w-full" onClick={() => setSelected(null)}>Profil</Link>
+              <Link to={`/app/students/${selected.student_id}`} className="btn btn-ghost w-full" onClick={() => setSelected(null)}>{t('Profil')}</Link>
               {!selected.reversed_at
-                ? <Button variant="danger" full onClick={() => { setReversing(selected); setSelected(null) }}>Bekor qilish</Button>
-                : <Button variant="ghost" full onClick={() => setSelected(null)}>Yopish</Button>}
+                ? <Button variant="danger" full onClick={() => { setReversing(selected); setSelected(null) }}>{t('Bekor qilish')}</Button>
+                : <Button variant="ghost" full onClick={() => setSelected(null)}>{t('Yopish')}</Button>}
             </div>
           </div>
         )}

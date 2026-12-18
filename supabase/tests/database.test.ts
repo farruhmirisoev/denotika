@@ -94,7 +94,7 @@ describe('PostgreSQL ledger and tenant isolation', () => {
     expect((await scalar('select attempts from private.otp_challenges where id=$1', [challenge]))!.attempts).toBe(1)
     expect((await scalar('select public.verify_otp($1,$2,$3) as result', [boot.session_id, challenge, 'correct-hash']))!.result).toMatchObject({ ok: true })
     expect((await scalar('select public.verify_otp($1,$2,$3) as result', [boot.session_id, challenge, 'correct-hash']))!.result).toMatchObject({ ok: false })
-    expect((await scalar("select has_function_privilege('anon','public.bootstrap_session(bigint,text,text,text,bigint)','execute') as allowed"))!.allowed).toBe(false)
+    expect((await scalar("select has_function_privilege('anon','public.bootstrap_session(bigint,text,text,text,bigint,text)','execute') as allowed"))!.allowed).toBe(false)
     await asActor()
   })
   it('redeems invitations once using trusted contact and revokes changed phones', async () => {
@@ -501,5 +501,21 @@ describe('dashboard paid count', () => {
     await db.query('select public.record_payment($1,$2,$3::jsonb)', [ids.coach, 'monthly-paid-1', JSON.stringify({ method: 'cash', allocations: [{ charge_id: fee, amount_minor: '5000' }] })])
     await db.exec('reset role')
     expect(await summary()).toMatchObject({ billed_count: before.billed_count + 1, paid_count: before.paid_count + 1 })
+  })
+  it('keeps the picked language over Telegram’s and returns it with each session', async () => {
+    await db.exec('reset role')
+    const boot = async (code: string | null, n: number) => (await scalar('select public.bootstrap_session($1,$2,$3,$4,$5,$6) as result', [555, 'Lang', `lang-${n}`, `lang-init-${n}`, Math.floor(Date.now() / 1000), code]))!.result as { user_id: string; language: string | null }
+    const reads = async (code: string | null) => (await scalar('select public.touch_language($1,$2) as language', [555, code]))!.language
+    const first = await boot('ru', 1)
+    expect(first.language).toBeNull()
+    expect(await reads(null)).toBe('ru')
+    await db.query('select public.set_language($1,$2)', [first.user_id, 'en'])
+    expect(await reads('ru')).toBe('en')
+    expect((await boot(null, 2)).language).toBe('en')
+    await expect(db.query('select public.set_language($1,$2)', [first.user_id, 'de'])).rejects.toThrow('INVALID_INPUT')
+    expect((await scalar('select public.touch_language($1,$2) as language', [999999, null]))!.language).toBe('uz')
+    for (const fn of ['set_language(uuid,text)', 'touch_language(bigint,text)']) {
+      expect((await scalar(`select has_function_privilege('authenticated','public.${fn}','execute') as allowed`))!.allowed).toBe(false)
+    }
   })
 })

@@ -10,6 +10,7 @@ import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 import { GroupSchedule } from '../features/ScheduleEditor.tsx'
 import { groupSeats, parseCapacity } from '../lib/format.ts'
+import { t } from '../lib/i18n.ts'
 
 export function GroupDetail() {
   const { id = '' } = useParams()
@@ -45,9 +46,9 @@ export function GroupDetail() {
   const save = useMutation({
     mutationFn: () => {
       const places = parseCapacity(capacityText)
-      if (places === undefined) throw new Error('O‘rinlar soni 1 dan 500 gacha bo‘lsin.')
+      if (places === undefined) throw new Error(t('O‘rinlar soni 1 dan 500 gacha bo‘lsin.'))
       const parsed = groupInput.safeParse({ name: name.trim(), description: description.trim(), capacity: places })
-      if (!parsed.success) throw new Error('Guruh nomini to‘g‘ri kiriting')
+      if (!parsed.success) throw new Error(t('Guruh nomini to‘g‘ri kiriting'))
       return api('PATCH', `/groups/${id}`, parsed.data)
     },
     onSuccess: () => { haptic('success'); setError(null); setDraft(null); invalidate() },
@@ -67,7 +68,7 @@ export function GroupDetail() {
   })
 
   if (group.isPending || memberIds.isPending) return <DetailSkeleton />
-  if (group.isError) return <Screen title="Guruh"><ErrorState error={group.error} onRetry={() => void group.refetch()} /></Screen>
+  if (group.isError) return <Screen title={t('Guruh')}><ErrorState error={group.error} onRetry={() => void group.refetch()} /></Screen>
 
   const currentMembers = memberIds.data?.data ?? []
   const all = students.data?.data ?? []
@@ -83,38 +84,38 @@ export function GroupDetail() {
   const submitMembers = () => pickedSeats && pickedSeats.free < 0 && members.length > currentMembers.length ? setOverfull(true) : saveMembers.mutate()
 
   return (
-    <Screen title={group.data?.data.name ?? 'Guruh'} subtitle={`${currentMembers.length} o‘quvchi`}>
+    <Screen title={group.data?.data.name ?? t('Guruh')} subtitle={t('{n} o‘quvchi', { n: currentMembers.length })}>
       <Card>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); save.mutate() }}>
-          <Field label="Guruh nomi">
+          <Field label={t('Guruh nomi')}>
             <Input value={name} onChange={e => edit({ name: e.target.value })} />
           </Field>
-          <Field label="Izoh">
-            <Input value={description} onChange={e => edit({ description: e.target.value })} placeholder="Masalan: boshlang‘ichlar" />
+          <Field label={t('Izoh')}>
+            <Input value={description} onChange={e => edit({ description: e.target.value })} placeholder={t('Masalan: boshlang‘ichlar')} />
           </Field>
-          <Field label="O‘rinlar soni" hint="Bo‘sh qoldirsangiz — cheklovsiz.">
-            <Input inputMode="numeric" value={capacityText} onChange={e => edit({ capacity: e.target.value })} placeholder="Cheklovsiz" />
+          <Field label={t('O‘rinlar soni')} hint={t('Bo‘sh qoldirsangiz — cheklovsiz.')}>
+            <Input inputMode="numeric" value={capacityText} onChange={e => edit({ capacity: e.target.value })} placeholder={t('Cheklovsiz')} />
           </Field>
-          <Button type="submit" full loading={save.isPending} disabled={name.trim().length < 2}>Saqlash</Button>
+          <Button type="submit" full loading={save.isPending} disabled={name.trim().length < 2}>{t('Saqlash')}</Button>
         </form>
       </Card>
 
       <GroupSchedule groupId={id} />
 
       <section>
-        <SectionTitle action={<Button variant="ghost" onClick={openPicker}>Tahrirlash</Button>}>
-          A’zolar
+        <SectionTitle action={<Button variant="ghost" onClick={openPicker}>{t('Tahrirlash')}</Button>}>
+          {t('A’zolar')}
         </SectionTitle>
         {seats && <div className="mb-3"><SeatBar count={currentMembers.length} capacity={capacity!} label={seats.label} full={seats.full} /></div>}
         {currentMembers.length === 0 ? (
-          <Empty title="A’zolar yo‘q" hint="O‘quvchilarni guruhga qo‘shing." action={<Button onClick={openPicker}>Qo‘shish</Button>} />
+          <Empty title={t('A’zolar yo‘q')} hint={t('O‘quvchilarni guruhga qo‘shing.')} action={<Button onClick={openPicker}>{t('Qo‘shish')}</Button>} />
         ) : (
           <div className="space-y-2">
             {all.filter(s => currentMembers.includes(s.id)).map(student => (
               <Card key={student.id} className="flex items-center gap-3 px-3 py-2.5">
                 <Avatar name={student.full_name} size={38} status={BigInt(student.balance_minor) > 0n ? 'debt' : 'paid'} />
                 <p className="min-w-0 flex-1 truncate font-semibold">{student.full_name}</p>
-                <span className="chip shrink-0 bg-surface text-hint">{student.plan_name ?? 'Rejasiz'}</span>
+                <span className="chip shrink-0 bg-surface text-hint">{student.plan_name ?? t('Rejasiz')}</span>
               </Card>
             ))}
           </div>
@@ -122,22 +123,22 @@ export function GroupDetail() {
       </section>
 
       {error && !confirmArchive ? <ErrorState error={error} /> : null}
-      <Button variant="danger" full onClick={() => { setError(null); setConfirmArchive(true) }}>Guruhni arxivlash</Button>
+      <Button variant="danger" full onClick={() => { setError(null); setConfirmArchive(true) }}>{t('Guruhni arxivlash')}</Button>
 
       <ConfirmSheet
         open={confirmArchive}
         onClose={() => setConfirmArchive(false)}
-        title="Guruhni arxivlash"
-        body={`“${group.data?.data.name ?? ''}” ro‘yxatdan olib tashlanadi. O‘quvchilar va ularning to‘lovlari saqlanib qoladi.`}
-        confirmLabel="Arxivlash"
+        title={t('Guruhni arxivlash')}
+        body={t('“{name}” ro‘yxatdan olib tashlanadi. O‘quvchilar va ularning to‘lovlari saqlanib qoladi.', { name: group.data?.data.name ?? '' })}
+        confirmLabel={t('Arxivlash')}
         loading={archive.isPending}
         error={error}
         onConfirm={() => archive.mutate()}
       />
 
-      <Sheet open={picking} onClose={() => setPicking(false)} title="A’zolarni tanlang">
+      <Sheet open={picking} onClose={() => setPicking(false)} title={t('A’zolarni tanlang')}>
         <div className="space-y-1">
-          {all.length === 0 ? <Empty title="O‘quvchilar yo‘q" /> : all.map(student => (
+          {all.length === 0 ? <Empty title={t('O‘quvchilar yo‘q')} /> : all.map(student => (
             <button key={student.id} type="button" className="option-row" data-selected={members.includes(student.id)} onClick={() => toggle(student.id)}>
               <span className="truncate">{student.full_name}</span>
               {members.includes(student.id) && <Check size={18} className="shrink-0 text-accent" />}
@@ -146,16 +147,16 @@ export function GroupDetail() {
         </div>
         <div className="mt-3 space-y-2">
           {pickedSeats && <p className={`text-center text-xs ${pickedSeats.free < 0 ? 'text-warning' : 'text-hint'}`}>{pickedSeats.label}</p>}
-          <Button full loading={saveMembers.isPending} onClick={submitMembers}>Saqlash ({members.length})</Button>
+          <Button full loading={saveMembers.isPending} onClick={submitMembers}>{t('Saqlash')} ({members.length})</Button>
         </div>
       </Sheet>
 
       <ConfirmSheet
         open={overfull}
         onClose={() => setOverfull(false)}
-        title="Guruh to‘lgan"
-        body={`Guruhda ${capacity ?? 0} ta o‘rin bor, siz ${members.length} ta o‘quvchi tanladingiz. Baribir saqlaysizmi?`}
-        confirmLabel="Baribir saqlash"
+        title={t('Guruh to‘lgan')}
+        body={t('Guruhda {places} ta o‘rin bor, siz {picked} ta o‘quvchi tanladingiz. Baribir saqlaysizmi?', { places: capacity ?? 0, picked: members.length })}
+        confirmLabel={t('Baribir saqlash')}
         loading={saveMembers.isPending}
         error={saveMembers.error}
         onConfirm={() => saveMembers.mutate()}

@@ -25,6 +25,20 @@ describe('bounded reminder dispatch', () => {
     await runBatch(h.port)
     expect(h.sent).toEqual(['Assalomu alaykum! Ali 14-dekabr kuni soat 18:00 dagi «U-12» mashg‘ulotiga kelmadi. Hurmat bilan, Sardor.'])
   })
+  it('sends the standard text in the parent’s language', async () => {
+    const h = harness()
+    h.port.prepare = async () => ({ ready: true, chat_id: '123', attempt: 1, language: 'ru', coach_language: 'uz',
+      template: 'Assalomu alaykum! {student_name} uchun {amount_due} so‘m to‘lov muddati: {due_date}. Hurmat bilan, {coach_name}.',
+      variables: { student_name: 'Ali', amount_due: '45000000', due_date: '2026-12-14', coach_name: 'Sardor' } })
+    await runBatch(h.port)
+    expect(h.sent).toEqual(['Здравствуйте! Ali: оплата 450 000 сум, срок — 14 декабря. С уважением, Sardor.'])
+  })
+  it('sends a coach’s own text as written, dates in the coach’s language', async () => {
+    const h = harness()
+    h.port.prepare = async () => ({ ready: true, chat_id: '123', attempt: 1, language: 'en', coach_language: 'ru', template: 'Жду оплату до {due_date}', variables: { due_date: '2026-12-14' } })
+    await runBatch(h.port)
+    expect(h.sent).toEqual(['Жду оплату до 14 декабря'])
+  })
   it('never sends obligations settled before dispatch', async () => {
     const h = harness(false); await runBatch(h.port)
     expect(h.sent).toHaveLength(0); expect(h.finished).toEqual([{ status: 'skipped' }])

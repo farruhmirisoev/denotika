@@ -1,13 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Coach, Session } from '@denotika/contracts'
+import type { Coach, Language, Session } from '@denotika/contracts'
 import { api, bootstrapSession, clearSession, getCoach, setCoach } from './lib/api.ts'
 import { initData, isTelegram, ready, startParam } from './lib/telegram.ts'
+import { applyChoice, telegramLanguage } from './lib/i18n.ts'
 
 // One place owns the auth lifecycle so every screen reads a consistent state:
-// loading -> gated (not Telegram) -> verifying (contact share) -> onboarding ->
+// loading -> gated (not Telegram) -> language (only when Telegram's is not one
+// of ours and none was picked) -> verifying (contact share) -> onboarding ->
 // coach (with a selected context) or parent (read-only).
-export type AuthPhase = 'loading' | 'not-telegram' | 'contact_required' | 'onboarding' | 'coach' | 'parent' | 'error'
+export type AuthPhase = 'loading' | 'not-telegram' | 'language' | 'contact_required' | 'onboarding' | 'coach' | 'parent' | 'error'
 
 type AuthState = {
   phase: AuthPhase
@@ -16,6 +18,8 @@ type AuthState = {
   coaches: Coach[]
   firstName: string
   selectCoach: (id: string) => void
+  /** Save the picked language and switch the app to it. */
+  chooseLanguage: (language: Language) => Promise<void>
   refresh: () => void
   signOut: () => void
 }
@@ -41,7 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     enabled: isTelegram && !!initData,
     retry: false,
     staleTime: Infinity,
-    queryFn: () => bootstrapSession(startParam || undefined) as Promise<Bootstrap>,
+    queryFn: async () => {
+      const result = await bootstrapSession(startParam || undefined) as Bootstrap
+      // Switch before the first screen shows. An older api sends no language;
+      // a dictionary that fails to load must not block sign-in.
+      if (result.language !== undefined) await applyChoice(result.language).catch(() => {})
+      return result
+    },
   })
 
   const session = bootstrap.data ?? null
@@ -76,6 +86,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear()
   }, [queryClient])
 
+  const chooseLanguage = useCallback(async (language: Language) => {
+    await api('PUT', '/me/language', { language })
+    await applyChoice(language)
+    queryClient.setQueryData<Bootstrap>(['session'], current => current && { ...current, language })
+  }, [queryClient])
+
   const signOut = useCallback(() => {
     void api('DELETE', '/auth/session').catch(() => {})
     clearSession()
@@ -87,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!isTelegram || !initData) return 'not-telegram'
     if (bootstrap.isError) return 'error'
     if (!session) return 'loading'
+    if (session.language === null && !telegramLanguage) return 'language'
     if (session.status === 'contact_required') return 'contact_required'
     if (coaches.length > 0) return 'coach'
     if (probe.isPending) return 'loading'
@@ -100,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     coaches,
     firstName: session?.first_name ?? '',
     selectCoach,
+    chooseLanguage,
     refresh: () => { void bootstrap.refetch() },
     signOut,
   }

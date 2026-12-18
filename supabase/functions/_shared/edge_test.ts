@@ -81,3 +81,10 @@ Deno.test('bot replies: one /start message, parent linking in the chat', () => {
   assert.equal(botReply({ text: '/start', contact: false, invite: false }, { duplicate: true }, app), null)
   assert.equal(botReply({ text: 'salom', contact: false, invite: false }, { ok: true, verified: true }, app), null)
 })
+
+Deno.test('bot replies in the language it is given', () => {
+  const app = 'https://app.example/denotika/'
+  assert.match(botReply({ text: '/start', contact: false, invite: false }, { ok: true }, app, 'ru')!.text, /откройте приложение/)
+  assert.match(botReply({ contact: true, invite: false }, { ok: true, verified: true, invite: { ok: true, student_name: 'Ali', coach_name: 'Aziz' } }, app, 'ru')!.text, /Ученик: Ali\. Тренер: Aziz\./)
+  assert.match(botReply({ contact: true, invite: false }, { ok: true, verified: true, invite: { ok: true, student_name: 'Ali', coach_name: 'Aziz' } }, app, 'en')!.text, /parent of Ali \(coach: Aziz\)/)
+})

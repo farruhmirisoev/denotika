@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Select } from '../ui.tsx'
+import { t } from '../lib/i18n.ts'
+import { dateNames } from '../i18n/dates.ts'
 
-const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /** Day / month / year pickers: a calendar is a poor fit for dates years back.
@@ -27,11 +28,11 @@ export function BirthDateField({ value, onChange, label, minYear = 1940 }: { val
     <div role="group" aria-label={label}>
     <span className="label">{label}</span>
     <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.35fr)_minmax(0,1fr)] gap-2 [&_.input-trigger]:min-w-0 [&_.input-trigger]:justify-center [&_.input-trigger]:px-2 [&_.input-trigger_svg]:hidden">
-      <Select value={parts.d} onChange={d => set({ d })} title="Kun" placeholder="Kun"
+      <Select value={parts.d} onChange={d => set({ d })} title={t('Kun')} placeholder={t('Kun')}
         options={Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} />
-      <Select value={parts.m} onChange={m => set({ m })} title="Oy" placeholder="Oy"
-        options={MONTHS.map((label, i) => ({ value: String(i + 1), label }))} />
-      <Select value={parts.y} onChange={y => set({ y })} title="Yil" placeholder="Yil"
+      <Select value={parts.m} onChange={m => set({ m })} title={t('Oy')} placeholder={t('Oy')}
+        options={dateNames().long.map((label, i) => ({ value: String(i + 1), label }))} />
+      <Select value={parts.y} onChange={y => set({ y })} title={t('Yil')} placeholder={t('Yil')}
         options={Array.from({ length: thisYear - minYear + 1 }, (_, i) => String(thisYear - i)).map(y => ({ value: y, label: y }))} />
     </div>
     </div>

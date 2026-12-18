@@ -3,16 +3,16 @@ import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Sheet } from './Sheet.tsx'
 import { haptic } from '../lib/telegram.ts'
 import { parseISODate } from '../lib/format.ts'
+import { t } from '../lib/i18n.ts'
+import { dateNames } from '../i18n/dates.ts'
 
-const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
-const DOW = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya']
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`
 
 // Sleek replacement for <input type="date">: a field-like trigger opening a
 // themed calendar bottom sheet. Value is an ISO YYYY-MM-DD string.
 export function DatePicker({
-  value, onChange, min, title = 'Sanani tanlang', placeholder = 'Sanani tanlang',
+  value, onChange, min, title = t('Sanani tanlang'), placeholder = t('Sanani tanlang'),
 }: {
   value: string
   onChange: (value: string) => void
@@ -20,6 +20,7 @@ export function DatePicker({
   title?: string
   placeholder?: string
 }) {
+  const { long: months, daysShort } = dateNames()
   const selected = parseISODate(value)
   const today = new Date()
   const [open, setOpen] = useState(false)
@@ -28,7 +29,7 @@ export function DatePicker({
   const firstWeekday = (new Date(view.y, view.m, 1).getDay() + 6) % 7
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate()
   const todayISO = iso(today.getFullYear(), today.getMonth(), today.getDate())
-  const label = selected ? `${selected.d} ${MONTHS[selected.m]} ${selected.y}` : placeholder
+  const label = selected ? `${selected.d} ${months[selected.m]} ${selected.y}` : placeholder
 
   const shift = (delta: number) => {
     haptic('light')
@@ -62,12 +63,12 @@ export function DatePicker({
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={title}>
         <div className="mb-3 flex items-center justify-between">
-          <button type="button" className="cal-nav" onClick={() => shift(-1)} aria-label="Oldingi oy"><ChevronLeft size={18} /></button>
-          <span className="text-sm font-bold">{MONTHS[view.m]} {view.y}</span>
-          <button type="button" className="cal-nav" onClick={() => shift(1)} aria-label="Keyingi oy"><ChevronRight size={18} /></button>
+          <button type="button" className="cal-nav" onClick={() => shift(-1)} aria-label={t('Oldingi oy')}><ChevronLeft size={18} /></button>
+          <span className="text-sm font-bold">{months[view.m]} {view.y}</span>
+          <button type="button" className="cal-nav" onClick={() => shift(1)} aria-label={t('Keyingi oy')}><ChevronRight size={18} /></button>
         </div>
         <div className="cal-grid mb-1">
-          {DOW.map(day => <span key={day} className="cal-dow">{day}</span>)}
+          {daysShort.map(day => <span key={day} className="cal-dow">{day}</span>)}
         </div>
         <div className="cal-grid">
           {Array.from({ length: firstWeekday }).map((_, index) => <span key={`blank-${index}`} />)}
@@ -83,7 +84,7 @@ export function DatePicker({
                 disabled={disabled}
                 data-selected={dayISO === value ? 'true' : undefined}
                 data-today={dayISO === todayISO ? 'true' : undefined}
-                aria-label={`${day} ${MONTHS[view.m]} ${view.y}`}
+                aria-label={`${day} ${months[view.m]} ${view.y}`}
                 aria-pressed={dayISO === value}
                 onClick={() => pick(day)}
               >

@@ -10,6 +10,7 @@ import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorS
 import { COLLECTION_KINDS, formatDateDisplay, formatInstant, todayISO } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
+import { t } from '../lib/i18n.ts'
 
 type CollectionPayment = { student_id: string; payment_id: string; amount_minor: string; method: 'cash' | 'card_transfer'; received_at: string; reversed_at: string | null }
 type Filter = 'all' | 'unpaid' | 'paid'
@@ -68,7 +69,7 @@ export function CollectionDetail() {
   })
 
   if (collection.isPending || charges.isPending) return <DetailSkeleton />
-  if (collection.isError) return <Screen title="Yig‘im"><ErrorState error={collection.error} onRetry={() => void collection.refetch()} /></Screen>
+  if (collection.isError) return <Screen title={t('Yig‘im')}><ErrorState error={collection.error} onRetry={() => void collection.refetch()} /></Screen>
   const data = collection.data.data
   const total = BigInt(data.total_minor)
   const collected = BigInt(data.collected_minor)
@@ -79,36 +80,36 @@ export function CollectionDetail() {
   const unlinkedUnpaid = unpaid.filter(m => !m.linked).length
   const visible = members.filter(m => filter === 'all' || (filter === 'paid' ? m.status === 'paid' : m.status !== 'paid'))
   const filters: { id: Filter; label: string; count: number }[] = [
-    { id: 'all', label: 'Hammasi', count: members.length },
-    { id: 'unpaid', label: 'To‘lamagan', count: unpaid.length },
-    { id: 'paid', label: 'To‘lagan', count: members.length - unpaid.length },
+    { id: 'all', label: t('Hammasi'), count: members.length },
+    { id: 'unpaid', label: t('To‘lamagan'), count: unpaid.length },
+    { id: 'paid', label: t('To‘lagan'), count: members.length - unpaid.length },
   ]
 
   return (
     <Screen
       title={data.title}
-      subtitle={`${COLLECTION_KINDS[data.kind] ?? 'Boshqa'} · har biridan ${formatSom(data.amount_minor)} so‘m`}
-      action={data.archived_at ? undefined : <IconButton label="Arxivlash" tone="ghost" onClick={() => setConfirmArchive(true)}><Archive size={20} /></IconButton>}
+      subtitle={`${COLLECTION_KINDS[data.kind] ?? t('Boshqa')} · ${t('har biridan {amount} so‘m', { amount: formatSom(data.amount_minor) })}`}
+      action={data.archived_at ? undefined : <IconButton label={t('Arxivlash')} tone="ghost" onClick={() => setConfirmArchive(true)}><Archive size={20} /></IconButton>}
     >
       {data.archived_at && (
         <Card className="space-y-3 px-3.5 py-3.5">
           <div className="flex items-start gap-3">
             <Archive size={18} className="mt-0.5 shrink-0 text-hint" aria-hidden="true" />
             <div className="min-w-0 text-sm">
-              <p className="font-semibold">Arxivda · {formatInstant(data.archived_at)}</p>
-              <p className="text-xs text-hint">Avtomatik eslatmalar yuborilmaydi.</p>
+              <p className="font-semibold">{t('Arxivda')} · {formatInstant(data.archived_at)}</p>
+              <p className="text-xs text-hint">{t('Avtomatik eslatmalar yuborilmaydi.')}</p>
             </div>
           </div>
-          <Button full variant="ghost" loading={archive.isPending} onClick={() => archive.mutate(false)}><ArchiveRestore size={16} aria-hidden="true" />Arxivdan qaytarish</Button>
+          <Button full variant="ghost" loading={archive.isPending} onClick={() => archive.mutate(false)}><ArchiveRestore size={16} aria-hidden="true" />{t('Arxivdan qaytarish')}</Button>
         </Card>
       )}
       <ConfirmSheet
         open={confirmArchive}
-        title="Yig‘imni arxivlaysizmi?"
+        title={t('Yig‘imni arxivlaysizmi?')}
         body={unpaidCount > 0
-          ? `${unpaidCount} ta o‘quvchi hali to‘lamagan. Ularning qarzi hisobida qoladi, lekin bot bu yig‘im bo‘yicha eslatma yubormaydi. Istalgan vaqt arxivdan qaytarish mumkin.`
-          : 'Yig‘im ro‘yxatdan arxivga o‘tadi. Istalgan vaqt qaytarish mumkin.'}
-        confirmLabel="Arxivlash"
+          ? t('{n} ta o‘quvchi hali to‘lamagan. Ularning qarzi hisobida qoladi, lekin bot bu yig‘im bo‘yicha eslatma yubormaydi. Istalgan vaqt arxivdan qaytarish mumkin.', { n: unpaidCount })
+          : t('Yig‘im ro‘yxatdan arxivga o‘tadi. Istalgan vaqt qaytarish mumkin.')}
+        confirmLabel={t('Arxivlash')}
         loading={archive.isPending}
         error={archive.error}
         onConfirm={() => archive.mutate(true)}
@@ -116,40 +117,40 @@ export function CollectionDetail() {
       />
       <Card className="space-y-3.5 p-5">
         <div className="flex items-center justify-between gap-2">
-          <Eyebrow>Yig‘ildi</Eyebrow>
+          <Eyebrow>{t('Yig‘ildi')}</Eyebrow>
           {unpaid.length === 0 && members.length > 0
-            ? <Chip tone="success">To‘liq yig‘ildi</Chip>
-            : overdue ? <Chip tone="danger">Muddat o‘tdi</Chip> : <Chip>{formatDateDisplay(data.due_date)} gacha</Chip>}
+            ? <Chip tone="success">{t('To‘liq yig‘ildi')}</Chip>
+            : overdue ? <Chip tone="danger">{t('Muddat o‘tdi')}</Chip> : <Chip>{t('{date} gacha', { date: formatDateDisplay(data.due_date) })}</Chip>}
         </div>
         <HeroAmount minor={data.collected_minor} tone="accent" />
         <Progress value={total > 0n ? Number((collected * 1000n) / total) / 1000 : 0} />
         <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
-          <div className="rounded-xl bg-surface px-3 py-2.5">To‘lagan<p className="mt-0.5 text-sm font-semibold text-text">{data.paid_count} / {data.student_count}</p></div>
-          <div className="rounded-xl bg-surface px-3 py-2.5">Qoldi<p className={`mt-0.5 text-sm font-semibold ${remaining > 0n ? 'text-danger' : 'text-text'}`}>{formatSom(String(remaining))} so‘m</p></div>
+          <div className="rounded-xl bg-surface px-3 py-2.5">{t('To‘lagan')}<p className="mt-0.5 text-sm font-semibold text-text">{data.paid_count} / {data.student_count}</p></div>
+          <div className="rounded-xl bg-surface px-3 py-2.5">{t('Qoldi')}<p className={`mt-0.5 text-sm font-semibold ${remaining > 0n ? 'text-danger' : 'text-text'}`}>{formatSom(String(remaining))} {t('so‘m')}</p></div>
         </div>
       </Card>
 
       {unpaid.length > 0 && !data.archived_at && (
         <div className="space-y-2">
           <Button full variant="ghost" loading={remind.isPending} onClick={() => { setSent(null); remind.mutate() }}>
-            <BellRing size={18} aria-hidden="true" />To‘lamaganlarga eslatma ({unpaid.length})
+            <BellRing size={18} aria-hidden="true" />{t('To‘lamaganlarga eslatma ({count})', { count: unpaid.length })}
           </Button>
           {sent && (
             <p className="px-1 text-xs text-hint" role="status">
-              {sent.queued > 0 ? `${sent.queued} ta eslatma yuborishga qo‘yildi.` : 'Hech kimga yuborilmadi.'}
-              {sent.skipped > 0 ? ` ${sent.skipped} tasining ota-onasi botga ulanmagan yoki bugun eslatma olgan.` : ''}
+              {sent.queued > 0 ? t('{n} ta eslatma yuborishga qo‘yildi.', { n: sent.queued }) : t('Hech kimga yuborilmadi.')}
+              {sent.skipped > 0 ? ` ${t('{n} tasining ota-onasi botga ulanmagan yoki bugun eslatma olgan.', { n: sent.skipped })}` : ''}
             </p>
           )}
           {remind.isError ? <ErrorState error={remind.error} /> : null}
           {!sent && unlinkedUnpaid > 0 && (
-            <p className="px-1 text-xs text-hint">{unlinkedUnpaid} ta o‘quvchining ota-onasi ulanmagan — ularga eslatma bormaydi.</p>
+            <p className="px-1 text-xs text-hint">{t('{n} ta o‘quvchining ota-onasi ulanmagan — ularga eslatma bormaydi.', { n: unlinkedUnpaid })}</p>
           )}
         </div>
       )}
 
       <section>
-        <SectionTitle>Ishtirokchilar</SectionTitle>
-        <div className="mb-3 flex gap-2 overflow-x-auto" role="tablist" aria-label="Holat bo‘yicha">
+        <SectionTitle>{t('Ishtirokchilar')}</SectionTitle>
+        <div className="mb-3 flex gap-2 overflow-x-auto" role="tablist" aria-label={t('Holat bo‘yicha')}>
           {filters.map(f => (
             <button
               key={f.id}
@@ -164,7 +165,7 @@ export function CollectionDetail() {
           ))}
         </div>
         {charges.isError ? <ErrorState error={charges.error} onRetry={() => void charges.refetch()} /> : visible.length === 0 ? (
-          <Empty title={filter === 'paid' ? 'Hali hech kim to‘lamagan' : 'Hamma to‘lagan'} />
+          <Empty title={filter === 'paid' ? t('Hali hech kim to‘lamagan') : t('Hamma to‘lagan')} />
         ) : (
           <div className="space-y-2">
             {visible.map(({ charge, status, paidAt, linked }) => (
@@ -175,14 +176,14 @@ export function CollectionDetail() {
                     <p className="truncate font-semibold">{charge.full_name}</p>
                     <p className="truncate text-xs text-hint">
                       {status === 'paid'
-                        ? `To‘ladi${paidAt ? ` · ${formatInstant(paidAt)}` : ''}`
+                        ? `${t('To‘ladi')}${paidAt ? ` · ${formatInstant(paidAt)}` : ''}`
                         : status === 'partial'
-                          ? `Qisman · ${formatSom(charge.balance_minor)} so‘m qoldi`
-                          : linked ? 'Kutilmoqda' : 'Kutilmoqda · ota-ona ulanmagan'}
+                          ? t('Qisman · {amount} so‘m qoldi', { amount: formatSom(charge.balance_minor) })
+                          : linked ? t('Kutilmoqda') : t('Kutilmoqda · ota-ona ulanmagan')}
                     </p>
                   </div>
                   {status === 'paid'
-                    ? <span className="shrink-0 text-xs font-semibold text-success">To‘langan</span>
+                    ? <span className="shrink-0 text-xs font-semibold text-success">{t('To‘langan')}</span>
                     : <span className="num shrink-0 text-[0.95rem] text-danger">−{formatSom(charge.balance_minor)}</span>}
                   <ChevronRight size={16} className="shrink-0 text-hint" aria-hidden="true" />
                 </Card>

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LANGUAGES, type Language } from './language.ts'
 export const uuid = z.uuid()
 export const phone = z.string().regex(/^\+[1-9]\d{7,14}$/)
 export const money = z.string().regex(/^[1-9]\d{0,18}$/).refine(value => BigInt(value) <= 9223372036854775807n, 'Amount too large')
@@ -77,6 +78,7 @@ export const lessonPatchInput = z.strictObject({
 export const openLessonInput = z.strictObject({ schedule_id: uuid, date: calendarDate })
 export const attendanceStatus = z.enum(['present', 'late', 'absent'])
 export const attendanceInput = z.strictObject({ marks: z.array(z.strictObject({ student_id: uuid, status: attendanceStatus })).min(1).max(300) })
+export const languageInput = z.strictObject({ language: z.enum(LANGUAGES) })
 export const absenceNotifyInput = z.strictObject({ enabled: z.boolean() })
 export * from './money.ts'
 export type StudentPatch = z.infer<typeof studentPatchInput>
@@ -112,9 +114,12 @@ export type LessonDetail = Omit<CalendarLesson, 'student_count' | 'marked_count'
 export type AttendanceItem = { lesson_id: string; lesson_date: string; starts_at: string; ends_at: string; group_id: string; group_name: string; status: AttendanceStatus }
 export type AttendanceSummary = { present: number; late: number; absent: number; marked: number; rate: number | null; items: AttendanceItem[] }
 export type Rule = { id: string; days_offset: number; local_time: string; template: string; enabled: boolean }
-export type Session = { token: string; status: 'active' | 'contact_required' | 'otp_required'; user_id: string; session_id: string; first_name: string; contexts: Coach[]; phone: string | null }
+export type Session = { token: string; status: 'active' | 'contact_required' | 'otp_required'; user_id: string; session_id: string; first_name: string; contexts: Coach[]; phone: string | null;
+  /** The language the user picked; null until they pick one (older servers: missing). */
+  language?: Language | null }
 export type ApiResponse<T> = { data: T; next_cursor?: string | null; request_id?: string }
 export type ApiFailure = { error: { code: string; message: string }; request_id: string }
 
 
 export * from './reminder.ts'
+export * from './language.ts'

@@ -9,7 +9,7 @@ import { api, apiPage, apiUpload, fetchAll, idemKey } from '../lib/api.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { prepareAvatar } from '../lib/image.ts'
 import { invalidateMoney } from '../lib/queries.ts'
-import { REASON, STATUS, TONE_CLASS } from '../lib/reminderStatus.ts'
+import { reminderReason, reminderStatus, TONE_CLASS } from '../lib/reminderStatus.ts'
 import { useAuth } from '../session.tsx'
 import { ReverseSheet } from '../features/ReverseSheet.tsx'
 import { BirthDateField } from '../features/BirthDateField.tsx'
@@ -21,6 +21,7 @@ import { ageFrom, currentMonth, formatDateDisplay, formatInstant, formatPhone, m
 import { ATTENDANCE, longDay, MARK_TONE, rateTone } from '../lib/schedule.ts'
 import { haptic, openTelegramLink } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
+import { t, tStored, tx } from '../lib/i18n.ts'
 
 type Tab = 'payments' | 'charges' | 'attendance' | 'reminders'
 
@@ -60,7 +61,7 @@ function EditStudent({ student, onDone }: { student: Student; onDone: () => void
       })
       if (!parsed.success) {
         const field = String(parsed.error.issues[0]?.path[0] ?? '')
-        throw new Error(field === 'telegram' ? 'Telegram foydalanuvchi nomi noto‘g‘ri (masalan, @ali_boxing).' : field === 'full_name' ? 'Ismni kiriting (kamida 2 harf).' : field === 'birth_date' || field === 'joined_on' ? 'Sana kelajakda bo‘lishi mumkin emas.' : 'Telefon raqamini tekshiring.')
+        throw new Error(field === 'telegram' ? t('Telegram foydalanuvchi nomi noto‘g‘ri (masalan, @ali_boxing).') : field === 'full_name' ? t('Ismni kiriting (kamida 2 harf).') : field === 'birth_date' || field === 'joined_on' ? t('Sana kelajakda bo‘lishi mumkin emas.') : t('Telefon raqamini tekshiring.'))
       }
       return api('PATCH', `/students/${student.id}`, parsed.data)
     },
@@ -75,29 +76,29 @@ function EditStudent({ student, onDone }: { student: Student; onDone: () => void
 
   return (
     <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); save.mutate() }}>
-      <Field label="Ism familiya"><Input value={fullName} onChange={e => setFullName(e.target.value)} /></Field>
-      <BirthDateField label="Tug‘ilgan sana" value={birthDate} onChange={setBirthDate} />
+      <Field label={t('Ism familiya')}><Input value={fullName} onChange={e => setFullName(e.target.value)} /></Field>
+      <BirthDateField label={t('Tug‘ilgan sana')} value={birthDate} onChange={setBirthDate} />
       <SexChoice value={sex} onChange={setSex} />
-      <BirthDateField label="Kelgan sana" value={joinedOn} onChange={setJoinedOn} minYear={1970} />
-      <Eyebrow className="block pt-1">O‘quvchi</Eyebrow>
+      <BirthDateField label={t('Kelgan sana')} value={joinedOn} onChange={setJoinedOn} minYear={1970} />
+      <Eyebrow className="block pt-1">{t('O‘quvchi')}</Eyebrow>
       <div className="grid grid-cols-2 gap-2.5">
-        <Field label="Telefon"><Input inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!phoneOk} /></Field>
+        <Field label={t('Telefon')}><Input inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!phoneOk} /></Field>
         <Field label="Telegram"><Input value={telegram} onChange={e => setTelegram(e.target.value)} placeholder="@username" autoCapitalize="off" autoCorrect="off" /></Field>
       </div>
-      <Eyebrow className="block pt-1">Ota-ona</Eyebrow>
-      <Segmented label="Kim" value={relationship} onChange={setRelationship} options={[{ value: 'mother', label: 'Ona' }, { value: 'father', label: 'Ota' }, { value: 'guardian', label: 'Vasiy' }]} />
+      <Eyebrow className="block pt-1">{t('Ota-ona')}</Eyebrow>
+      <Segmented label={t('Kim')} value={relationship} onChange={setRelationship} options={[{ value: 'mother', label: t('Ona') }, { value: 'father', label: t('Ota') }, { value: 'guardian', label: t('Vasiy') }]} />
       <div className="grid grid-cols-2 gap-2.5">
-        <Field label="Ismi"><Input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Nodira" /></Field>
-        <Field label="Telefon"><Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!parentOk} /></Field>
+        <Field label={t('Ismi')}><Input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Nodira" /></Field>
+        <Field label={t('Telefon')}><Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" aria-invalid={!parentOk} /></Field>
       </div>
       {parentPhoneValue !== student.parent_phone && student.connection_status === 'linked' && parentOk && (
-        <p className="rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">Raqam o‘zgarsa, ota-ona botdan uziladi va qayta ulanishi kerak bo‘ladi.</p>
+        <p className="rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">{t('Raqam o‘zgarsa, ota-ona botdan uziladi va qayta ulanishi kerak bo‘ladi.')}</p>
       )}
-      <Field label="Izoh" hint={`${notes.length}/1000`}>
-        <Textarea rows={3} maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Masalan: chap qo‘li jarohatlangan, seshanba kunlari kechikadi" />
+      <Field label={t('Izoh')} hint={`${notes.length}/1000`}>
+        <Textarea rows={3} maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('Masalan: chap qo‘li jarohatlangan, seshanba kunlari kechikadi')} />
       </Field>
       {error ? <ErrorState error={error} /> : null}
-      <Button type="submit" full loading={save.isPending} disabled={!parentOk || !phoneOk || fullName.trim().length < 2}>Saqlash</Button>
+      <Button type="submit" full loading={save.isPending} disabled={!parentOk || !phoneOk || fullName.trim().length < 2}>{t('Saqlash')}</Button>
     </form>
   )
 }
@@ -167,7 +168,7 @@ export function StudentDetail() {
         .filter(c => (amounts[c.id] ?? '').trim() !== '')
         .map(c => ({ chargeId: c.id, amount_minor: parseSom(amounts[c.id].trim()) }))
       const credit = prepay.trim() ? parseSom(prepay.trim()) : ''
-      if (!allocations.length && !credit) throw new Error('Summani kiriting.')
+      if (!allocations.length && !credit) throw new Error(t('Summani kiriting.'))
       if (allocations.length) validateAllocations(allocations.map(a => ({ chargeId: a.chargeId, amount: a.amount_minor })), balances)
       const total = (allocations.reduce((sum, a) => sum + BigInt(a.amount_minor), 0n) + BigInt(credit || '0')).toString()
       return api('POST', '/payments', {
@@ -233,7 +234,7 @@ export function StudentDetail() {
   }
 
   if (student.isPending || charges.isPending) return <DetailSkeleton />
-  if (student.isError) return <Screen title="O‘quvchi"><ErrorState error={student.error} onRetry={() => void student.refetch()} /></Screen>
+  if (student.isError) return <Screen title={t('O‘quvchi')}><ErrorState error={student.error} onRetry={() => void student.refetch()} /></Screen>
   const data = student.data.data
 
   const balance = BigInt(data.balance_minor ?? '0')
@@ -254,7 +255,7 @@ export function StudentDetail() {
     <div className="safe-top min-h-full">
       <div className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
         <header className="pop-in flex items-center gap-3.5">
-          <button type="button" aria-label="Rasmni o‘zgartirish" onClick={() => { haptic('light'); photo.reset(); setPhotoOpen(true) }} className="press relative flex-none">
+          <button type="button" aria-label={t('Rasmni o‘zgartirish')} onClick={() => { haptic('light'); photo.reset(); setPhotoOpen(true) }} className="press relative flex-none">
             <Avatar name={data.full_name} size={72} src={data.avatar_url} />
             <span className="absolute -right-1 -bottom-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-text">
               <Camera size={14} strokeWidth={2.5} aria-hidden="true" />
@@ -262,74 +263,74 @@ export function StudentDetail() {
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="display line-clamp-2 text-[1.5rem] leading-[1.05]">{data.full_name}</h1>
-            <p className="mt-1 truncate text-sm text-hint">{[[age !== null ? `${age} yosh` : '', data.sex ? SEX[data.sex].toLowerCase() : ''].filter(Boolean).join(', '), data.group_name, data.plan_name].filter(Boolean).join(' · ') || 'Rejasiz'}</p>
-            {birthdayToday && <p className="mt-0.5 text-xs font-semibold text-accent">Bugun tug‘ilgan kuni!</p>}
+            <p className="mt-1 truncate text-sm text-hint">{[[age !== null ? t('{n} yosh', { n: age }) : '', data.sex ? SEX[data.sex].toLowerCase() : ''].filter(Boolean).join(', '), data.group_name, data.plan_name].filter(Boolean).join(' · ') || t('Rejasiz')}</p>
+            {birthdayToday && <p className="mt-0.5 text-xs font-semibold text-accent">{t('Bugun tug‘ilgan kuni!')}</p>}
           </div>
-          <button type="button" aria-label="Tahrirlash" onClick={() => { haptic('light'); setEditOpen(true) }} className="press flex h-11 w-11 flex-none items-center justify-center rounded-2xl border border-border-strong bg-card">
+          <button type="button" aria-label={t('Tahrirlash')} onClick={() => { haptic('light'); setEditOpen(true) }} className="press flex h-11 w-11 flex-none items-center justify-center rounded-2xl border border-border-strong bg-card">
             <Pencil size={18} aria-hidden="true" />
           </button>
         </header>
-        {data.status === 'stopped' && <p className="rounded-xl bg-surface px-3 py-2 text-sm text-hint">To‘xtatilgan{data.stopped_on ? ` · ${formatDateDisplay(data.stopped_on)}` : ''}{data.stopped_reason ? ` · ${data.stopped_reason}` : ''}</p>}
+        {data.status === 'stopped' && <p className="rounded-xl bg-surface px-3 py-2 text-sm text-hint">{t('To‘xtatilgan')}{data.stopped_on ? ` · ${formatDateDisplay(data.stopped_on)}` : ''}{data.stopped_reason ? ` · ${tStored(data.stopped_reason)}` : ''}</p>}
 
         <div className="stagger space-y-4">
           <Card className="space-y-3.5 p-5">
             <div className="flex items-center justify-between gap-2">
-              <Eyebrow>Joriy qarz</Eyebrow>
-              {balance <= 0n ? <Chip tone="success">Yopilgan</Chip> : overdue > 0n ? <Chip tone="danger">Muddati o‘tgan</Chip> : <Chip>Kutilmoqda</Chip>}
+              <Eyebrow>{t('Joriy qarz')}</Eyebrow>
+              {balance <= 0n ? <Chip tone="success">{t('Yopilgan|debt')}</Chip> : overdue > 0n ? <Chip tone="danger">{t('Muddati o‘tgan')}</Chip> : <Chip>{t('Kutilmoqda')}</Chip>}
             </div>
             <HeroAmount minor={data.balance_minor ?? '0'} tone={balance > 0n ? 'danger' : 'accent'} />
             <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
-              <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(data.overdue_minor ?? '0')}</p></div>
-              <div className="rounded-xl bg-surface px-3 py-2.5">Oxirgi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{data.last_paid_at ? formatInstant(data.last_paid_at) : '—'}</p></div>
+              <div className="rounded-xl bg-surface px-3 py-2.5">{t('Muddati o‘tgan')}<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(data.overdue_minor ?? '0')}</p></div>
+              <div className="rounded-xl bg-surface px-3 py-2.5">{t('Oxirgi to‘lov')}<p className="mt-0.5 text-sm font-semibold text-text">{data.last_paid_at ? formatInstant(data.last_paid_at) : '—'}</p></div>
             </div>
             {thisMonth.data && thisMonth.data.data.marked > 0 && (
               <div className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5 text-xs text-hint">
-                <span>Bu oy davomat</span>
-                <span className="text-sm font-semibold text-text">{thisMonth.data.data.present + thisMonth.data.data.late} / {thisMonth.data.data.marked} dars · {thisMonth.data.data.rate}%</span>
+                <span>{t('Bu oy davomat')}</span>
+                <span className="text-sm font-semibold text-text">{t('{came} / {all} dars', { came: thisMonth.data.data.present + thisMonth.data.data.late, all: thisMonth.data.data.marked })} · {thisMonth.data.data.rate}%</span>
               </div>
             )}
             {credit > 0n && (
               <div className="rounded-xl border border-accent/25 bg-accent/8 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-xs text-hint"><PiggyBank size={15} className="text-accent" aria-hidden="true" />Balans (oldindan)</span>
-                  <button type="button" className="press text-xs font-semibold text-accent underline underline-offset-2" onClick={() => { haptic('light'); refund.reset(); setRefundAmount(somInputValue(data.credit_minor ?? '0')); setRefundMethod('cash'); setRefundOpen(true) }}>Qaytarish</button>
+                  <span className="flex items-center gap-1.5 text-xs text-hint"><PiggyBank size={15} className="text-accent" aria-hidden="true" />{t('Balans (oldindan)')}</span>
+                  <button type="button" className="press text-xs font-semibold text-accent underline underline-offset-2" onClick={() => { haptic('light'); refund.reset(); setRefundAmount(somInputValue(data.credit_minor ?? '0')); setRefundMethod('cash'); setRefundOpen(true) }}>{t('Qaytarish')}</button>
                 </div>
                 <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                  <span className="num text-lg text-accent">+{formatSom(data.credit_minor ?? '0')} <span className="text-xs font-semibold text-hint">so‘m</span></span>
-                  {creditMonths > 0n && <span className="text-xs text-hint">{String(creditMonths)} oyga yetadi</span>}
+                  <span className="num text-lg text-accent">+{formatSom(data.credit_minor ?? '0')} <span className="text-xs font-semibold text-hint">{t('so‘m')}</span></span>
+                  {creditMonths > 0n && <span className="text-xs text-hint">{t('{n} oyga yetadi', { n: creditMonths })}</span>}
                 </p>
               </div>
             )}
             <Button full onClick={() => { setReceipt(null); setError(''); setPayOpen(true) }}>
-              <Wallet size={18} aria-hidden="true" />{openCharges.length === 0 ? 'Oldindan to‘lov olish' : 'To‘lov olish'}
+              <Wallet size={18} aria-hidden="true" />{openCharges.length === 0 ? t('Oldindan to‘lov olish') : t('To‘lov olish')}
             </Button>
           </Card>
 
           <div className="card divide-y divide-border">
             <div className="flex items-center gap-3 px-4 py-3.5">
               <div className="min-w-0 flex-1">
-                <Eyebrow>O‘quvchi</Eyebrow>
-                <p className="mt-0.5 truncate text-sm font-semibold">{data.phone ? formatPhone(data.phone) : <span className="font-normal text-hint">Telefon yo‘q</span>}</p>
-                <p className="truncate text-xs text-hint">{data.telegram ? `@${data.telegram}` : 'Telegram kiritilmagan'}{studentLinked && ' · botga ulangan'}</p>
+                <Eyebrow>{t('O‘quvchi')}</Eyebrow>
+                <p className="mt-0.5 truncate text-sm font-semibold">{data.phone ? formatPhone(data.phone) : <span className="font-normal text-hint">{t('Telefon yo‘q')}</span>}</p>
+                <p className="truncate text-xs text-hint">{data.telegram ? `@${data.telegram}` : t('Telegram kiritilmagan')}{studentLinked && ` · ${t('botga ulangan')}`}</p>
               </div>
-              {data.phone && <ContactAction label="O‘quvchiga qo‘ng‘iroq" href={`tel:${data.phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>}
-              {telegramUrl && <ContactAction label="O‘quvchiga Telegramda yozish" onClick={() => openTelegramLink(telegramUrl)}><Send size={17} aria-hidden="true" /></ContactAction>}
-              {!data.phone && !data.telegram && <Button variant="ghost" onClick={() => setEditOpen(true)}>Qo‘shish</Button>}
+              {data.phone && <ContactAction label={t('O‘quvchiga qo‘ng‘iroq')} href={`tel:${data.phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>}
+              {telegramUrl && <ContactAction label={t('O‘quvchiga Telegramda yozish')} onClick={() => openTelegramLink(telegramUrl)}><Send size={17} aria-hidden="true" /></ContactAction>}
+              {!data.phone && !data.telegram && <Button variant="ghost" onClick={() => setEditOpen(true)}>{t('Qo‘shish')}</Button>}
             </div>
             <div className="flex items-center gap-3 px-4 py-3.5">
               <div className="min-w-0 flex-1">
-                <Eyebrow>{RELATIONSHIPS[data.relationship] ?? 'Ota-ona'}{data.parent_name ? ` · ${data.parent_name}` : ''}</Eyebrow>
+                <Eyebrow>{RELATIONSHIPS[data.relationship] ?? t('Ota-ona')}{data.parent_name ? ` · ${data.parent_name}` : ''}</Eyebrow>
                 <p className="mt-0.5 truncate text-sm font-semibold">{formatPhone(data.parent_phone)}</p>
                 <p className={`flex items-center gap-1 text-xs ${parentLinked ? 'text-accent' : 'text-hint'}`}>
-                  {parentLinked ? <><Check size={13} aria-hidden="true" />Botga ulangan — eslatmalar boradi</> : 'Ulanmagan — eslatmalar bormaydi'}
+                  {parentLinked ? <><Check size={13} aria-hidden="true" />{t('Botga ulangan — eslatmalar boradi')}</> : t('Ulanmagan — eslatmalar bormaydi')}
                 </p>
               </div>
-              <ContactAction label="Ota-onaga qo‘ng‘iroq" href={`tel:${data.parent_phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>
-              {!parentLinked && <ContactAction label="Ota-onani botga ulash" onClick={() => createInvite.mutate('parent')}><Link2 size={17} aria-hidden="true" /></ContactAction>}
+              <ContactAction label={t('Ota-onaga qo‘ng‘iroq')} href={`tel:${data.parent_phone}`}><Phone size={17} aria-hidden="true" /></ContactAction>
+              {!parentLinked && <ContactAction label={t('Ota-onani botga ulash')} onClick={() => createInvite.mutate('parent')}><Link2 size={17} aria-hidden="true" /></ContactAction>}
             </div>
             {data.phone && !studentLinked && (
               <button type="button" onClick={() => { haptic('light'); createInvite.mutate('student') }} className="press flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-accent">
-                <MessageCircle size={16} aria-hidden="true" />O‘quvchining o‘zini ham botga ulash
+                <MessageCircle size={16} aria-hidden="true" />{t('O‘quvchining o‘zini ham botga ulash')}
               </button>
             )}
           </div>
@@ -339,30 +340,30 @@ export function StudentDetail() {
 
           <button type="button" onClick={() => { haptic('light'); setEditOpen(true) }} className="press block w-full text-left">
             <Card className="space-y-1.5">
-              <div className="flex items-center justify-between"><Eyebrow>Izoh</Eyebrow><Pencil size={14} className="text-hint" aria-hidden="true" /></div>
+              <div className="flex items-center justify-between"><Eyebrow>{t('Izoh')}</Eyebrow><Pencil size={14} className="text-hint" aria-hidden="true" /></div>
               {data.notes
                 ? <p className="text-sm leading-relaxed whitespace-pre-wrap">{data.notes}</p>
-                : <p className="text-sm text-hint">Izoh yo‘q. Jarohat, kelish kunlari yoki boshqa eslatmalarni yozib qo‘ying.</p>}
+                : <p className="text-sm text-hint">{t('Izoh yo‘q. Jarohat, kelish kunlari yoki boshqa eslatmalarni yozib qo‘ying.')}</p>}
             </Card>
           </button>
 
           <section className="space-y-3">
-            <FilterChips label="Tarix" value={tab} onChange={setTab} options={[{ id: 'payments', label: 'To‘lovlar' }, { id: 'charges', label: 'Hisoblar' }, { id: 'attendance', label: 'Davomat' }, { id: 'reminders', label: 'Eslatmalar' }]} />
+            <FilterChips label={t('Tarix')} value={tab} onChange={setTab} options={[{ id: 'payments', label: t('To‘lovlar') }, { id: 'charges', label: t('Hisoblar') }, { id: 'attendance', label: t('Davomat') }, { id: 'reminders', label: t('Eslatmalar') }]} />
 
-            {tab === 'payments' && (payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : studentPayments.length === 0 ? <Empty title="To‘lovlar yo‘q" hint="Qabul qilingan to‘lovlar shu yerda ko‘rinadi." /> : (
+            {tab === 'payments' && (payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : studentPayments.length === 0 ? <Empty title={t('To‘lovlar yo‘q')} hint={t('Qabul qilingan to‘lovlar shu yerda ko‘rinadi.')} /> : (
               <div className="space-y-2">
                 {studentPayments.map(payment => (
                   <Card key={payment.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
                     <div className="min-w-0">
                       <span className={`num text-[0.95rem] ${payment.reversed_at ? 'text-hint line-through' : 'text-accent'}`}>+{formatSom(payment.amount_minor)}</span>
-                      <p className="truncate text-xs text-hint">{payment.method === 'cash' ? 'Naqd' : 'Karta'} · {formatInstant(payment.received_at, true)}{payment.titles ? ` · ${payment.titles}` : ''}</p>
-                      {!payment.reversed_at && BigInt(payment.credit_minor ?? '0') > 0n && <p className="truncate text-xs text-accent">{formatSom(payment.credit_minor ?? '0')} so‘m balansda</p>}
-                      {payment.reversal_reason && <p className="truncate text-xs text-danger">Sabab: {payment.reversal_reason}</p>}
+                      <p className="truncate text-xs text-hint">{payment.method === 'cash' ? t('Naqd') : t('Karta')} · {formatInstant(payment.received_at, true)}{payment.titles ? ` · ${payment.titles}` : ''}</p>
+                      {!payment.reversed_at && BigInt(payment.credit_minor ?? '0') > 0n && <p className="truncate text-xs text-accent">{t('{amount} so‘m balansda', { amount: formatSom(payment.credit_minor ?? '0') })}</p>}
+                      {payment.reversal_reason && <p className="truncate text-xs text-danger">{t('Sabab')}: {tStored(payment.reversal_reason)}</p>}
                     </div>
                     {payment.reversed_at ? <PaymentStatus reversed />
                       : (
                         // Same undo glyph as the cancelled state, neutral until used.
-                        <button type="button" aria-label="Bekor qilish" title="Bekor qilish" onClick={() => { haptic('light'); setReversing(payment) }}
+                        <button type="button" aria-label={t('Bekor qilish')} title={t('Bekor qilish')} onClick={() => { haptic('light'); setReversing(payment) }}
                           className="press flex h-9 w-9 flex-none items-center justify-center rounded-full border border-border-strong bg-surface text-hint">
                           <Undo2 size={17} strokeWidth={2.4} aria-hidden="true" />
                         </button>
@@ -373,7 +374,7 @@ export function StudentDetail() {
               </div>
             ))}
 
-            {tab === 'charges' && (charges.isError ? <ErrorState error={charges.error} onRetry={() => void charges.refetch()} /> : allCharges.length === 0 ? <Empty title="Hisoblar yo‘q" hint="O‘quvchiga reja biriktirilsa, oylik hisoblar shu yerda paydo bo‘ladi." /> : (
+            {tab === 'charges' && (charges.isError ? <ErrorState error={charges.error} onRetry={() => void charges.refetch()} /> : allCharges.length === 0 ? <Empty title={t('Hisoblar yo‘q')} hint={t('O‘quvchiga reja biriktirilsa, oylik hisoblar shu yerda paydo bo‘ladi.')} /> : (
               <div className="space-y-2">
                 {allCharges.map(charge => {
                   const left = BigInt(charge.balance_minor)
@@ -384,16 +385,16 @@ export function StudentDetail() {
                   const body = (
                     <Card className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{charge.title}</p>
-                        <p className="text-xs text-hint">{isRefund ? formatDateDisplay(charge.due_date) : `Muddat: ${formatDateDisplay(charge.due_date)}`} · {formatSom(charge.amount_minor)} so‘m</p>
+                        <p className="truncate text-sm font-semibold">{tStored(charge.title)}</p>
+                        <p className="text-xs text-hint">{isRefund ? formatDateDisplay(charge.due_date) : `${t('Muddat')}: ${formatDateDisplay(charge.due_date)}`} · {formatSom(charge.amount_minor)} {t('so‘m')}</p>
                       </div>
-                      {isRefund && paid ? <Chip>Qaytarildi</Chip>
-                        : paid ? (forgiven ? <Chip>Kechirildi</Chip> : <Chip tone="success">To‘langan</Chip>)
+                      {isRefund && paid ? <Chip>{t('Qaytarildi')}</Chip>
+                        : paid ? (forgiven ? <Chip>{t('Kechirildi')}</Chip> : <Chip tone="success">{t('To‘langan')}</Chip>)
                         : <span className={`num shrink-0 text-sm ${late ? 'text-danger' : 'text-text'}`}>−{formatSom(charge.balance_minor)}</span>}
                     </Card>
                   )
                   return paid || isRefund ? <div key={charge.id}>{body}</div> : (
-                    <button key={charge.id} type="button" aria-label={`${charge.title}: amallar`} className="press block w-full text-left" onClick={() => { haptic('light'); payFromCredit.reset(); setChargeAction(charge) }}>{body}</button>
+                    <button key={charge.id} type="button" aria-label={t('{title}: amallar', { title: tStored(charge.title) })} className="press block w-full text-left" onClick={() => { haptic('light'); payFromCredit.reset(); setChargeAction(charge) }}>{body}</button>
                   )
                 })}
               </div>
@@ -402,16 +403,16 @@ export function StudentDetail() {
             {tab === 'attendance' && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <button type="button" aria-label="Oldingi oy" className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong" onClick={() => setMonth(prev => shiftMonth(prev, -1))}><ChevronLeft size={18} aria-hidden="true" /></button>
+                  <button type="button" aria-label={t('Oldingi oy')} className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong" onClick={() => setMonth(prev => shiftMonth(prev, -1))}><ChevronLeft size={18} aria-hidden="true" /></button>
                   <p className="text-sm font-semibold">{monthRange(month).label}</p>
-                  <button type="button" aria-label="Keyingi oy" disabled={month >= currentMonth()} className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong disabled:opacity-40" onClick={() => setMonth(prev => shiftMonth(prev, 1))}><ChevronRight size={18} aria-hidden="true" /></button>
+                  <button type="button" aria-label={t('Keyingi oy')} disabled={month >= currentMonth()} className="press inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-strong disabled:opacity-40" onClick={() => setMonth(prev => shiftMonth(prev, 1))}><ChevronRight size={18} aria-hidden="true" /></button>
                 </div>
                 {attendance.isPending ? <ListSkeleton rows={2} avatar={false} /> : attendance.isError ? <ErrorState error={attendance.error} onRetry={() => void attendance.refetch()} /> : attendance.data.data.marked === 0 ? (
-                  <Empty title="Davomat yo‘q" hint="Guruh darslarida belgilangan davomat shu yerda ko‘rinadi." />
+                  <Empty title={t('Davomat yo‘q')} hint={t('Guruh darslarida belgilangan davomat shu yerda ko‘rinadi.')} />
                 ) : (
                   <>
                     <div className="grid grid-cols-4 gap-2 text-center">
-                      {([['Keldi', attendance.data.data.present, ''], ['Kechikdi', attendance.data.data.late, 'text-warning'], ['Kelmadi', attendance.data.data.absent, 'text-danger'], ['Davomat', `${attendance.data.data.rate}%`, rateTone(attendance.data.data.rate)]] as const).map(([label, value, tone]) => (
+                      {([[t('Keldi'), attendance.data.data.present, ''], [t('Kechikdi'), attendance.data.data.late, 'text-warning'], [t('Kelmadi'), attendance.data.data.absent, 'text-danger'], [t('Davomat'), `${attendance.data.data.rate}%`, rateTone(attendance.data.data.rate)]] as const).map(([label, value, tone]) => (
                         <div key={label} className="rounded-xl bg-surface px-1 py-2.5">
                           <p className={`num text-lg leading-none ${value === 0 ? '' : tone}`}>{value}</p>
                           <p className="mt-1 text-[0.7rem] text-hint">{label}</p>
@@ -434,15 +435,16 @@ export function StudentDetail() {
               </div>
             )}
 
-            {tab === 'reminders' && (reminders.isPending ? <ListSkeleton rows={2} avatar={false} /> : reminders.isError ? <ErrorState error={reminders.error} onRetry={() => void reminders.refetch()} /> : reminderRows.length === 0 ? <Empty title="Eslatma yuborilmagan" hint={parentLinked ? 'Avtomatik eslatmalar muddat yaqinlashganda yuboriladi.' : 'Ota-ona ulanmaguncha eslatmalar bormaydi.'} /> : (
+            {tab === 'reminders' && (reminders.isPending ? <ListSkeleton rows={2} avatar={false} /> : reminders.isError ? <ErrorState error={reminders.error} onRetry={() => void reminders.refetch()} /> : reminderRows.length === 0 ? <Empty title={t('Eslatma yuborilmagan')} hint={parentLinked ? t('Avtomatik eslatmalar muddat yaqinlashganda yuboriladi.') : t('Ota-ona ulanmaguncha eslatmalar bormaydi.')} /> : (
               <div className="space-y-2">
                 {reminderRows.map(item => {
-                  const status = STATUS[item.status] ?? { label: item.status, tone: 'wait' as const }
+                  const status = reminderStatus(item.status)
+                  const reason = reminderReason(item.reason)
                   return (
                     <Card key={item.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{item.recipient_label}{item.purpose === 'absence' ? ' · davomat' : ''}</p>
-                        <p className="truncate text-xs text-hint">{formatInstant(item.sent_at ?? item.created_at, true)}{item.reason && REASON[item.reason] ? ` · ${REASON[item.reason]}` : ''}</p>
+                        <p className="truncate text-sm font-semibold">{tStored(item.recipient_label)}{item.purpose === 'absence' ? ` · ${t('davomat')}` : ''}</p>
+                        <p className="truncate text-xs text-hint">{formatInstant(item.sent_at ?? item.created_at, true)}{reason ? ` · ${reason}` : ''}</p>
                       </div>
                       <span className={`chip shrink-0 ${TONE_CLASS[status.tone]}`}>{status.label}</span>
                     </Card>
@@ -455,7 +457,7 @@ export function StudentDetail() {
         </div>
       </div>
 
-      <Sheet open={payOpen} onClose={closePay} title={receipt ? 'Qabul qilindi' : 'To‘lov qabul qilish'}>
+      <Sheet open={payOpen} onClose={closePay} title={receipt ? t('Qabul qilindi') : t('To‘lov qabul qilish')}>
         {receipt ? (
           <div className="flex flex-col items-center gap-3 pt-2 pb-1 text-center">
             <span className="flex h-20 w-20 items-center justify-center rounded-full bg-accent" style={{ animation: 'pop-scale 0.5s var(--ease-smooth) both' }}>
@@ -463,16 +465,16 @@ export function StudentDetail() {
                 <path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="30" style={{ animation: 'tick-draw 0.4s 0.25s ease both' }} />
               </svg>
             </span>
-            <p className="num text-3xl">{formatSom(receipt.amount)} <span className="text-base text-hint">so‘m</span></p>
-            <p className="text-sm text-hint">{receipt.method === 'cash' ? 'Naqd' : 'Karta o‘tkazmasi'} · {data.full_name}</p>
-            {receipt.credit && <p className="text-sm text-accent">Shundan {formatSom(receipt.credit)} so‘m balansga</p>}
-            <Button full variant="ghost" onClick={closePay}>Yopish</Button>
+            <p className="num text-3xl">{formatSom(receipt.amount)} <span className="text-base text-hint">{t('so‘m')}</span></p>
+            <p className="text-sm text-hint">{receipt.method === 'cash' ? t('Naqd') : t('Karta o‘tkazmasi')} · {data.full_name}</p>
+            {receipt.credit && <p className="text-sm text-accent">{t('Shundan {amount} so‘m balansga', { amount: formatSom(receipt.credit) })}</p>}
+            <Button full variant="ghost" onClick={closePay}>{t('Yopish')}</Button>
           </div>
         ) : (
           <div className="space-y-4">
-            {openCharges.length > 0 && <Eyebrow className="block">Qarzlar</Eyebrow>}
+            {openCharges.length > 0 && <Eyebrow className="block">{t('Qarzlar')}</Eyebrow>}
             {openCharges.map(charge => (
-              <Field key={charge.id} label={`${charge.title} · ${formatDateDisplay(charge.due_date)}`} hint={`Qoldiq: ${formatSom(charge.balance_minor)} so‘m`}>
+              <Field key={charge.id} label={`${charge.title} · ${formatDateDisplay(charge.due_date)}`} hint={t('Qoldiq: {amount} so‘m', { amount: formatSom(charge.balance_minor) })}>
                 <div className="flex gap-2">
                   <Input
                     inputMode="decimal"
@@ -485,40 +487,40 @@ export function StudentDetail() {
                     onClick={() => { haptic('selection'); setAmounts(prev => ({ ...prev, [charge.id]: somInputValue(charge.balance_minor) })) }}
                     className="press min-h-[50px] shrink-0 rounded-[14px] border border-border-strong bg-surface px-3.5 text-sm font-semibold"
                   >
-                    To‘liq
+                    {t('To‘liq')}
                   </button>
                 </div>
               </Field>
             ))}
-            <Field label="Oldindan (balansga)" hint={monthly > 0n ? 'Keyingi oylar shu puldan avtomatik to‘lanadi.' : 'Pul balansda turadi; qarzlarni undan yopishingiz mumkin.'}>
+            <Field label={t('Oldindan (balansga)')} hint={monthly > 0n ? t('Keyingi oylar shu puldan avtomatik to‘lanadi.') : t('Pul balansda turadi; qarzlarni undan yopishingiz mumkin.')}>
               <Input inputMode="decimal" placeholder="0" value={prepay} onChange={e => setPrepay(e.target.value)} />
             </Field>
             {monthly > 0n && (
               <div className="-mt-2 flex flex-wrap gap-2">
                 {[1n, 3n, 6n].map(n => (
                   <button key={String(n)} type="button" onClick={() => { haptic('selection'); setPrepay(somInputValue(String(monthly * n))) }} className="press rounded-full border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold">
-                    {n} oy · {formatSom(String(monthly * n))}
+                    {t('{n} oy', { n })} · {formatSom(String(monthly * n))}
                   </button>
                 ))}
               </div>
             )}
             <Segmented
-              label="To‘lov usuli"
+              label={t('To‘lov usuli')}
               value={method}
               onChange={setMethod}
-              options={[{ value: 'cash', label: 'Naqd' }, { value: 'card_transfer', label: 'Karta o‘tkazmasi' }]}
+              options={[{ value: 'cash', label: t('Naqd') }, { value: 'card_transfer', label: t('Karta o‘tkazmasi') }]}
             />
             {error && <ErrorState message={error} />}
-            <Button full loading={pay.isPending} onClick={() => pay.mutate()}>Tasdiqlash</Button>
+            <Button full loading={pay.isPending} onClick={() => pay.mutate()}>{t('Tasdiqlash|button')}</Button>
           </div>
         )}
       </Sheet>
 
-      <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Ma’lumotlarni tahrirlash">
+      <Sheet open={editOpen} onClose={() => setEditOpen(false)} title={t('Ma’lumotlarni tahrirlash')}>
         {editOpen && <EditStudent student={data} onDone={() => setEditOpen(false)} />}
       </Sheet>
 
-      <Sheet open={photoOpen} onClose={() => setPhotoOpen(false)} title="Rasm">
+      <Sheet open={photoOpen} onClose={() => setPhotoOpen(false)} title={t('Rasm')}>
         <div className="space-y-4">
           <div className="flex justify-center"><Avatar name={data.full_name} size={112} src={data.avatar_url} /></div>
           <input
@@ -534,12 +536,12 @@ export function StudentDetail() {
           />
           {photo.isError ? <ErrorState error={photo.error} /> : null}
           <Button full loading={photo.isPending && photo.variables !== null} disabled={photo.isPending} onClick={() => fileRef.current?.click()}>
-            <Camera size={18} aria-hidden="true" />{data.avatar_url ? 'Boshqa rasm tanlash' : 'Rasm tanlash'}
+            <Camera size={18} aria-hidden="true" />{data.avatar_url ? t('Boshqa rasm tanlash') : t('Rasm tanlash')}
           </Button>
           {data.avatar_path && (
-            <Button full variant="ghost" loading={photo.isPending && photo.variables === null} disabled={photo.isPending} onClick={() => photo.mutate(null)}>Rasmni olib tashlash</Button>
+            <Button full variant="ghost" loading={photo.isPending && photo.variables === null} disabled={photo.isPending} onClick={() => photo.mutate(null)}>{t('Rasmni olib tashlash')}</Button>
           )}
-          <p className="text-center text-xs text-hint">Rasm faqat sizga ko‘rinadi.</p>
+          <p className="text-center text-xs text-hint">{t('Rasm faqat sizga ko‘rinadi.')}</p>
         </div>
       </Sheet>
 
@@ -548,30 +550,30 @@ export function StudentDetail() {
       <ConfirmSheet
         open={refundOpen}
         onClose={() => setRefundOpen(false)}
-        title="Pulni qaytarish"
-        body={`Balansda ${formatSom(data.credit_minor ?? '0')} so‘m bor. Qaytarilgan pul balansdan ayriladi va hisoblar tarixida qoladi.`}
-        confirmLabel="Qaytarish"
+        title={t('Pulni qaytarish')}
+        body={t('Balansda {amount} so‘m bor. Qaytarilgan pul balansdan ayriladi va hisoblar tarixida qoladi.', { amount: formatSom(data.credit_minor ?? '0') })}
+        confirmLabel={t('Qaytarish')}
         loading={refund.isPending}
         disabled={!refundAmount.trim()}
         error={refund.error}
         onConfirm={() => refund.mutate()}
       >
-        <Field label="Summa"><Input inputMode="decimal" value={refundAmount} onChange={e => setRefundAmount(e.target.value)} /></Field>
-        <Segmented label="Qanday" value={refundMethod} onChange={setRefundMethod} options={[{ value: 'cash', label: 'Naqd' }, { value: 'card_transfer', label: 'Karta' }]} />
+        <Field label={t('Summa')}><Input inputMode="decimal" value={refundAmount} onChange={e => setRefundAmount(e.target.value)} /></Field>
+        <Segmented label={t('Qanday')} value={refundMethod} onChange={setRefundMethod} options={[{ value: 'cash', label: t('Naqd') }, { value: 'card_transfer', label: t('Karta') }]} />
       </ConfirmSheet>
 
       <Sheet open={!!chargeAction} onClose={() => setChargeAction(null)} title={chargeAction?.title ?? ''}>
         {chargeAction && (
           <div className="space-y-3">
-            <p className="text-sm text-hint">Qoldiq: <span className="num text-text">{formatSom(chargeAction.balance_minor)}</span> so‘m · muddat {formatDateDisplay(chargeAction.due_date)}</p>
-            {credit > 0n && <p className="text-sm text-hint">Balansdan <span className="num text-accent">{formatSom(String(credit < BigInt(chargeAction.balance_minor) ? credit : BigInt(chargeAction.balance_minor)))}</span> so‘m yechiladi.</p>}
+            <p className="text-sm text-hint">{tx('Qoldiq: {amount} so‘m · muddat {date}', { amount: <span className="num text-text">{formatSom(chargeAction.balance_minor)}</span>, date: formatDateDisplay(chargeAction.due_date) })}</p>
+            {credit > 0n && <p className="text-sm text-hint">{tx('Balansdan {amount} so‘m yechiladi.', { amount: <span className="num text-accent">{formatSom(String(credit < BigInt(chargeAction.balance_minor) ? credit : BigInt(chargeAction.balance_minor)))}</span> })}</p>}
             {credit > 0n && (
               <Button full loading={payFromCredit.isPending} onClick={() => payFromCredit.mutate(chargeAction.id)}>
-                <PiggyBank size={18} aria-hidden="true" />Balansdan to‘lash
+                <PiggyBank size={18} aria-hidden="true" />{t('Balansdan to‘lash')}
               </Button>
             )}
             {payFromCredit.isError && <ErrorState error={payFromCredit.error} />}
-            <Button full variant="ghost" onClick={() => { writeOffCharge.reset(); setWriteOff(chargeAction); setChargeAction(null) }}>Qarzni kechirish</Button>
+            <Button full variant="ghost" onClick={() => { writeOffCharge.reset(); setWriteOff(chargeAction); setChargeAction(null) }}>{t('Qarzni kechirish')}</Button>
           </div>
         )}
       </Sheet>
@@ -579,24 +581,24 @@ export function StudentDetail() {
       <ConfirmSheet
         open={!!writeOff}
         onClose={() => setWriteOff(null)}
-        title="Qarzni kechirasizmi?"
-        body={writeOff ? `${writeOff.title}: ${formatSom(writeOff.balance_minor)} so‘m qarzdan olib tashlanadi va eslatmalar to‘xtaydi. Buni qaytarib bo‘lmaydi.` : undefined}
-        confirmLabel="Kechirish"
+        title={t('Qarzni kechirasizmi?')}
+        body={writeOff ? t('{title}: {amount} so‘m qarzdan olib tashlanadi va eslatmalar to‘xtaydi. Buni qaytarib bo‘lmaydi.', { title: writeOff.title, amount: formatSom(writeOff.balance_minor) }) : undefined}
+        confirmLabel={t('Kechirish')}
         loading={writeOffCharge.isPending}
         error={writeOffCharge.error}
         onConfirm={() => writeOff && writeOffCharge.mutate(writeOff.id)}
       />
 
-      <Sheet open={!!invite} onClose={() => setInvite(null)} title="Ulash havolasi">
+      <Sheet open={!!invite} onClose={() => setInvite(null)} title={t('Ulash havolasi')}>
         <p className="text-sm text-hint">
           {invite?.role === 'student'
-            ? 'Havolani o‘quvchining o‘ziga yuboring. Botda o‘z raqamini tasdiqlagach, hisobini ko‘ra oladi.'
-            : 'Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.'}
+            ? t('Havolani o‘quvchining o‘ziga yuboring. Botda o‘z raqamini tasdiqlagach, hisobini ko‘ra oladi.')
+            : t('Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.')}
         </p>
         <Card className="mt-3 break-all bg-bg p-3 text-xs text-hint">{invite?.link}</Card>
         <div className="mt-3 flex gap-2">
-          <Button full variant="ghost" onClick={copyLink}>{copied ? 'Nusxalandi' : 'Nusxalash'}</Button>
-          <Button full onClick={() => invite && openTelegramLink(invite.link)}>Ochish</Button>
+          <Button full variant="ghost" onClick={copyLink}>{copied ? t('Nusxalandi') : t('Nusxalash')}</Button>
+          <Button full onClick={() => invite && openTelegramLink(invite.link)}>{t('Ochish')}</Button>
         </div>
       </Sheet>
     </div>

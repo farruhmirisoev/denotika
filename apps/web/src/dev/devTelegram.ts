@@ -16,6 +16,7 @@ const USERS: Record<string, DevUser> = {
   new: { id: 9000003, first_name: 'Yangi foydalanuvchi', label: 'Yangi foydalanuvchi', hint: 'Ro‘yxatdan o‘tishni sinash' },
 }
 const STORE = 'denotika-dev-as'
+const LANGUAGE_STORE = 'denotika-dev-lang'
 
 const encoder = new TextEncoder()
 async function hmac(key: Uint8Array, value: string): Promise<Uint8Array> {
@@ -25,11 +26,11 @@ async function hmac(key: Uint8Array, value: string): Promise<Uint8Array> {
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 
 /** Same algorithm Telegram uses for Mini App initData. */
-async function signInitData(user: DevUser, token: string, startParam: string): Promise<string> {
+async function signInitData(user: DevUser, token: string, startParam: string, language: string): Promise<string> {
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
     query_id: 'dev-local',
-    user: JSON.stringify({ id: user.id, first_name: user.first_name, language_code: 'uz' }),
+    user: JSON.stringify({ id: user.id, first_name: user.first_name, language_code: language }),
   })
   if (startParam) params.set('start_param', startParam)
   const check = [...params.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `${k}=${v}`).join('\n')
@@ -86,8 +87,11 @@ export async function installDevTelegram(token: string): Promise<void> {
   if (!(who in USERS)) who = await pickUser()
   sessionStorage.setItem(STORE, who)
   const user = USERS[who]
+  // ?lang=ru|en|de… plays a Telegram app in that language; it sticks for the tab.
+  const language = url.searchParams.get('lang') ?? sessionStorage.getItem(LANGUAGE_STORE) ?? 'uz'
+  sessionStorage.setItem(LANGUAGE_STORE, language)
   const startParam = url.searchParams.get('startapp') ?? ''
-  const initData = await signInitData(user, token, startParam)
+  const initData = await signInitData(user, token, startParam, language)
 
   const back = { visible: false, handlers: new Set<() => void>() }
   const bar = devBar(user, back)
@@ -100,7 +104,7 @@ export async function installDevTelegram(token: string): Promise<void> {
   window.Telegram = {
     WebApp: {
       initData,
-      initDataUnsafe: { user: { id: user.id, first_name: user.first_name }, start_param: startParam || undefined, auth_date: Math.floor(Date.now() / 1000) },
+      initDataUnsafe: { user: { id: user.id, first_name: user.first_name, language_code: language }, start_param: startParam || undefined, auth_date: Math.floor(Date.now() / 1000) },
       ready: noop, expand: noop, close: noop,
       colorScheme: 'dark', themeParams: {},
       // Pretend to be an old client so optional features (contact popup,

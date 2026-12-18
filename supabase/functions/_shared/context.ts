@@ -3,7 +3,7 @@ import { adminDb, actorDb, rpc, type Db, type ServerSession } from './database.t
 import { ApiError, env } from './http.ts'
 import { hashSecret, sha256 } from './security.ts'
 
-export type TelegramUser = { id: number; first_name: string }
+export type TelegramUser = { id: number; first_name: string; language_code?: string }
 export type Ctx = {
   request: Request
   url: URL

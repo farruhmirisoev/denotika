@@ -8,7 +8,8 @@ import { useAuth } from '../session.tsx'
 import { Avatar, Button, Card, Chip, ConfirmSheet, DatePicker, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, IconButton, Input, Screen, SectionTitle, Sheet, TimePicker } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
-import { ATTENDANCE, dayMonth, invalidateSchedule, isoWeekday, WEEKDAY_SHORT } from '../lib/schedule.ts'
+import { ATTENDANCE, dayMonth, invalidateSchedule, isoWeekday, weekdayShort } from '../lib/schedule.ts'
+import { t, tStored } from '../lib/i18n.ts'
 
 const OPTIONS: { value: AttendanceStatus; icon: typeof Check; on: string }[] = [
   { value: 'present', icon: Check, on: 'bg-accent text-accent-text' },
@@ -19,7 +20,7 @@ const REASONS = ['Bayram', 'Zal band', 'Murabbiy kasal', 'Musobaqa']
 
 function MarkButtons({ value, onChange, disabled, name }: { value: AttendanceStatus; onChange: (next: AttendanceStatus) => void; disabled?: boolean; name: string }) {
   return (
-    <div role="radiogroup" aria-label={`${name} davomati`} className="grid grid-cols-3 gap-1.5">
+    <div role="radiogroup" aria-label={t('{name} davomati', { name })} className="grid grid-cols-3 gap-1.5">
       {OPTIONS.map(option => {
         const on = option.value === value
         const Icon = option.icon
@@ -51,7 +52,7 @@ function MoveLesson({ lesson, onDone }: { lesson: LessonDetail; onDone: () => vo
   const move = useMutation({
     mutationFn: () => {
       const parsed = lessonPatchInput.safeParse({ lesson_date: date, starts_at: start, ends_at: end })
-      if (!parsed.success) throw new Error('Tugash vaqti boshlanishidan keyin bo‘lsin.')
+      if (!parsed.success) throw new Error(t('Tugash vaqti boshlanishidan keyin bo‘lsin.'))
       return api('PATCH', `/lessons/${lesson.id}`, parsed.data)
     },
     onSuccess: () => { haptic('success'); invalidateSchedule(queryClient, coachId); onDone() },
@@ -59,14 +60,14 @@ function MoveLesson({ lesson, onDone }: { lesson: LessonDetail; onDone: () => vo
   })
   return (
     <div className="space-y-3">
-      <p className="text-sm text-hint">Faqat shu dars ko‘chadi — haftalik jadval o‘zgarmaydi.</p>
-      <Field label="Sana"><DatePicker value={date} onChange={setDate} /></Field>
+      <p className="text-sm text-hint">{t('Faqat shu dars ko‘chadi — haftalik jadval o‘zgarmaydi.')}</p>
+      <Field label={t('Sana')}><DatePicker value={date} onChange={setDate} /></Field>
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Boshlanishi"><TimePicker value={start} onChange={setStart} title="Boshlanish vaqti" /></Field>
-        <Field label="Tugashi"><TimePicker value={end} onChange={setEnd} title="Tugash vaqti" /></Field>
+        <Field label={t('Boshlanishi')}><TimePicker value={start} onChange={setStart} title={t('Boshlanish vaqti')} /></Field>
+        <Field label={t('Tugashi')}><TimePicker value={end} onChange={setEnd} title={t('Tugash vaqti')} /></Field>
       </div>
       {move.isError ? <ErrorState error={move.error} /> : null}
-      <Button full loading={move.isPending} onClick={() => move.mutate()}>Ko‘chirish</Button>
+      <Button full loading={move.isPending} onClick={() => move.mutate()}>{t('Ko‘chirish')}</Button>
     </div>
   )
 }
@@ -92,7 +93,7 @@ export function Lesson() {
     onSuccess: result => {
       haptic('success'); setMarks({}); refresh()
       const sent = result.data.notified
-      setNotice(sent > 0 ? `Davomat saqlandi. ${sent} ta ota-onaga xabar yuboriladi.` : 'Davomat saqlandi.')
+      setNotice(sent > 0 ? t('Davomat saqlandi. {n} ta ota-onaga xabar yuboriladi.', { n: sent }) : t('Davomat saqlandi.'))
     },
     onError: () => haptic('error'),
   })
@@ -103,7 +104,7 @@ export function Lesson() {
   })
 
   if (lesson.isPending) return <DetailSkeleton />
-  if (lesson.isError) return <Screen title="Dars"><ErrorState error={lesson.error} onRetry={() => void lesson.refetch()} /></Screen>
+  if (lesson.isError) return <Screen title={t('Dars')}><ErrorState error={lesson.error} onRetry={() => void lesson.refetch()} /></Screen>
 
   const data = lesson.data.data
   const roster = data.roster
@@ -119,19 +120,19 @@ export function Lesson() {
   return (
     <Screen
       title={data.group_name}
-      subtitle={`${WEEKDAY_SHORT[isoWeekday(data.date)]}, ${dayMonth(data.date)} · ${data.starts_at}–${data.ends_at}`}
-      action={<IconButton tone="ghost" label="Dars amallari" onClick={() => setMenu(true)}><MoreHorizontal size={20} /></IconButton>}
+      subtitle={`${weekdayShort(isoWeekday(data.date))}, ${dayMonth(data.date)} · ${data.starts_at}–${data.ends_at}`}
+      action={<IconButton tone="ghost" label={t('Dars amallari')} onClick={() => setMenu(true)}><MoreHorizontal size={20} /></IconButton>}
     >
       {data.cancelled ? (
         <Card className="space-y-3 border-flare/40 bg-flare/8">
           <div>
-            <p className="font-semibold text-danger">Dars bekor qilingan</p>
-            {data.cancel_reason && <p className="mt-0.5 text-sm text-hint">Sabab: {data.cancel_reason}</p>}
+            <p className="font-semibold text-danger">{t('Dars bekor qilingan')}</p>
+            {data.cancel_reason && <p className="mt-0.5 text-sm text-hint">{t('Sabab')}: {tStored(data.cancel_reason)}</p>}
           </div>
-          <Button variant="ghost" full loading={patch.isPending} onClick={() => patch.mutate({ cancelled: false })}>Darsni tiklash</Button>
+          <Button variant="ghost" full loading={patch.isPending} onClick={() => patch.mutate({ cancelled: false })}>{t('Darsni tiklash')}</Button>
         </Card>
       ) : data.is_future ? (
-        <Card><p className="text-sm text-hint">Davomatni dars kuni belgilash mumkin. Hozircha ro‘yxatni ko‘rib chiqing.</p></Card>
+        <Card><p className="text-sm text-hint">{t('Davomatni dars kuni belgilash mumkin. Hozircha ro‘yxatni ko‘rib chiqing.')}</p></Card>
       ) : null}
 
       <div className="grid grid-cols-3 gap-2">
@@ -146,16 +147,16 @@ export function Lesson() {
       <section>
         <SectionTitle action={!locked && roster.length > 0 ? (
           <button type="button" className="press text-sm font-semibold text-accent" onClick={() => { haptic('selection'); setNotice(null); setMarks(Object.fromEntries(roster.map(entry => [entry.student_id, 'present' as const]))) }}>
-            Hammasi keldi
+            {t('Hammasi keldi')}
           </button>
         ) : undefined}>
-          O‘quvchilar · {roster.length}
+          {t('O‘quvchilar')} · {roster.length}
         </SectionTitle>
         {neverMarked && !locked && roster.length > 0 && (
-          <p className="mb-2.5 px-0.5 text-xs text-hint">Hali belgilanmagan: hammaga “Keldi” qo‘yilgan. Kelmaganlarni belgilab, saqlang.</p>
+          <p className="mb-2.5 px-0.5 text-xs text-hint">{t('Hali belgilanmagan: hammaga “Keldi” qo‘yilgan. Kelmaganlarni belgilab, saqlang.')}</p>
         )}
         {roster.length === 0 ? (
-          <Empty title="Guruhda o‘quvchi yo‘q" hint="Guruhga o‘quvchi qo‘shing — davomat ro‘yxati shu yerda paydo bo‘ladi." action={<Link to={`/app/groups/${data.group_id}`} className="btn btn-primary">Guruhni ochish</Link>} />
+          <Empty title={t('Guruhda o‘quvchi yo‘q')} hint={t('Guruhga o‘quvchi qo‘shing — davomat ro‘yxati shu yerda paydo bo‘ladi.')} action={<Link to={`/app/groups/${data.group_id}`} className="btn btn-primary">{t('Guruhni ochish')}</Link>} />
         ) : (
           <div className="space-y-2">
             {roster.map(entry => (
@@ -163,8 +164,8 @@ export function Lesson() {
                 <div className="flex items-center gap-3">
                   <Link to={`/app/students/${entry.student_id}`} className="press shrink-0"><Avatar name={entry.full_name} src={entry.avatar_url} size={36} /></Link>
                   <p className="min-w-0 flex-1 truncate font-semibold">{entry.full_name}</p>
-                  {entry.archived && <Chip>Arxivda</Chip>}
-                  {!entry.status && !locked && !neverMarked && <span className="shrink-0 text-xs text-warning">Yangi</span>}
+                  {entry.archived && <Chip>{t('Arxivda')}</Chip>}
+                  {!entry.status && !locked && !neverMarked && <span className="shrink-0 text-xs text-warning">{t('Yangi')}</span>}
                 </div>
                 <MarkButtons name={entry.full_name} value={statusOf(entry.student_id, entry.status)} disabled={locked} onChange={status => setMark(entry.student_id, status)} />
               </Card>
@@ -178,29 +179,29 @@ export function Lesson() {
       {!locked && roster.length > 0 ? (
         <div className="sticky bottom-[calc(max(env(safe-area-inset-bottom),16px)+76px)] z-[5]">
           <Button full loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(current)}>
-            {dirty ? (neverMarked ? 'Davomatni saqlash' : 'O‘zgarishlarni saqlash') : 'Saqlangan'}
+            {dirty ? (neverMarked ? t('Davomatni saqlash') : t('O‘zgarishlarni saqlash')) : t('Saqlangan')}
           </Button>
         </div>
       ) : null}
 
-      <Sheet open={menu} onClose={() => setMenu(false)} title="Dars">
+      <Sheet open={menu} onClose={() => setMenu(false)} title={t('Dars')}>
         <div className="space-y-2">
-          <button type="button" className="option-row" onClick={() => { setMenu(false); setMoving(true) }}>Boshqa vaqtga ko‘chirish</button>
+          <button type="button" className="option-row" onClick={() => { setMenu(false); setMoving(true) }}>{t('Boshqa vaqtga ko‘chirish')}</button>
           {data.cancelled
-            ? <button type="button" className="option-row" onClick={() => { setMenu(false); patch.mutate({ cancelled: false }) }}>Darsni tiklash</button>
-            : <button type="button" className="option-row text-danger" onClick={() => { setMenu(false); setCancelling(true) }}>Darsni bekor qilish</button>}
-          <Link to={`/app/groups/${data.group_id}`} className="option-row">Guruh va jadvalni ochish</Link>
+            ? <button type="button" className="option-row" onClick={() => { setMenu(false); patch.mutate({ cancelled: false }) }}>{t('Darsni tiklash')}</button>
+            : <button type="button" className="option-row text-danger" onClick={() => { setMenu(false); setCancelling(true) }}>{t('Darsni bekor qilish')}</button>}
+          <Link to={`/app/groups/${data.group_id}`} className="option-row">{t('Guruh va jadvalni ochish')}</Link>
         </div>
       </Sheet>
-      <Sheet open={moving} onClose={() => setMoving(false)} title="Darsni ko‘chirish">
+      <Sheet open={moving} onClose={() => setMoving(false)} title={t('Darsni ko‘chirish')}>
         {moving && <MoveLesson lesson={data} onDone={() => setMoving(false)} />}
       </Sheet>
       <ConfirmSheet
         open={cancelling}
         onClose={() => setCancelling(false)}
-        title="Darsni bekor qilish"
-        body="Faqat shu dars bekor bo‘ladi. Haftalik jadval va to‘lovlar o‘zgarmaydi."
-        confirmLabel="Bekor qilish"
+        title={t('Darsni bekor qilish')}
+        body={t('Faqat shu dars bekor bo‘ladi. Haftalik jadval va to‘lovlar o‘zgarmaydi.')}
+        confirmLabel={t('Bekor qilish')}
         loading={patch.isPending}
         error={patch.error}
         onConfirm={() => patch.mutate({ cancelled: true, cancel_reason: reason.trim() })}
@@ -208,10 +209,10 @@ export function Lesson() {
         <div className="flex flex-wrap gap-2">
           {REASONS.map(item => (
             <button key={item} type="button" onClick={() => { haptic('selection'); setReason(item) }}
-              className={`press min-h-9 rounded-full border px-3 text-sm font-semibold ${reason === item ? 'border-text bg-text text-bg' : 'border-border-strong text-hint'}`}>{item}</button>
+              className={`press min-h-9 rounded-full border px-3 text-sm font-semibold ${reason === item ? 'border-text bg-text text-bg' : 'border-border-strong text-hint'}`}>{tStored(item)}</button>
           ))}
         </div>
-        <Field label="Sabab (ixtiyoriy)"><Input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Masalan: zal ta’mirda" /></Field>
+        <Field label={t('Sabab (ixtiyoriy)')}><Input value={tStored(reason)} maxLength={200} onChange={e => setReason(e.target.value)} placeholder={t('Masalan: zal ta’mirda')} /></Field>
       </ConfirmSheet>
     </Screen>
   )

@@ -3,11 +3,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { AttendanceStatus, CalendarLesson } from '@denotika/contracts'
 import { api } from './api.ts'
+import { language, t, tStored } from './i18n.ts'
+import { dateNames } from '../i18n/dates.ts'
 
-/** ISO weekday 1 (Monday) … 7 (Sunday). */
-export const WEEKDAY_SHORT = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya']
-export const WEEKDAY_LONG = ['', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba']
-const MONTHS_GEN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr']
+/** ISO weekday 1 (Monday) … 7 (Sunday) -> "Du". */
+export const weekdayShort = (weekday: number) => dateNames().daysShort[weekday - 1]
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
 const toISO = (date: Date) => date.toISOString().slice(0, 10)
@@ -30,21 +30,22 @@ export function weekDays(start: string): string[] {
 export function dayNumber(iso: string): number {
   return utc(iso).getUTCDate()
 }
-/** "14-dekabr" */
+/** "14-dekabr", "14 декабря" */
 export function dayMonth(iso: string): string {
   const date = utc(iso)
-  return `${date.getUTCDate()}-${MONTHS_GEN[date.getUTCMonth()]}`
+  return `${date.getUTCDate()}${language() === 'uz' ? '-' : ' '}${dateNames().gen[date.getUTCMonth()]}`
 }
 /** "Dushanba, 14-dekabr" */
 export function longDay(iso: string): string {
-  return `${WEEKDAY_LONG[isoWeekday(iso)]}, ${dayMonth(iso)}`
+  return `${dateNames().days[isoWeekday(iso) - 1]}, ${dayMonth(iso)}`
 }
 /** "14–20 dekabr" or "29 dekabr – 4 yanvar" */
 export function weekLabel(start: string): string {
   const end = addDays(start, 6)
   const a = utc(start), b = utc(end)
-  if (a.getUTCMonth() === b.getUTCMonth()) return `${a.getUTCDate()}–${b.getUTCDate()} ${MONTHS_GEN[b.getUTCMonth()]}`
-  return `${a.getUTCDate()} ${MONTHS_GEN[a.getUTCMonth()]} – ${b.getUTCDate()} ${MONTHS_GEN[b.getUTCMonth()]}`
+  const months = dateNames().gen
+  if (a.getUTCMonth() === b.getUTCMonth()) return `${a.getUTCDate()}–${b.getUTCDate()} ${months[b.getUTCMonth()]}`
+  return `${a.getUTCDate()} ${months[a.getUTCMonth()]} – ${b.getUTCDate()} ${months[b.getUTCMonth()]}`
 }
 /** Compact weekly pattern: "Du, Ch, Ju · 18:00–19:30" (one line per distinct time). */
 export function scheduleSummary(slots: { weekday: number; starts_at: string; ends_at: string }[]): string[] {
@@ -53,25 +54,25 @@ export function scheduleSummary(slots: { weekday: number; starts_at: string; end
     const key = `${slot.starts_at}–${slot.ends_at}`
     byTime.set(key, [...(byTime.get(key) ?? []), slot.weekday])
   }
-  return [...byTime.entries()].map(([time, days]) => `${days.sort((a, b) => a - b).map(day => WEEKDAY_SHORT[day]).join(', ')} · ${time}`)
+  return [...byTime.entries()].map(([time, days]) => `${days.sort((a, b) => a - b).map(weekdayShort).join(', ')} · ${time}`)
 }
 
-export const ATTENDANCE: Record<AttendanceStatus, { label: string; short: string }> = {
-  present: { label: 'Keldi', short: 'Keldi' },
-  late: { label: 'Kechikdi', short: 'Kechikdi' },
-  absent: { label: 'Kelmadi', short: 'Kelmadi' },
+export const ATTENDANCE: Record<AttendanceStatus, { label: string }> = {
+  present: { get label() { return t('Keldi') } },
+  late: { get label() { return t('Kechikdi') } },
+  absent: { get label() { return t('Kelmadi') } },
 }
 
 /** One line describing where a lesson stands. */
 export function lessonState(lesson: CalendarLesson): { text: string; tone: 'neutral' | 'success' | 'danger' | 'warning' } {
-  if (lesson.cancelled) return { text: lesson.cancel_reason ? `Bekor qilindi · ${lesson.cancel_reason}` : 'Bekor qilindi', tone: 'danger' }
+  if (lesson.cancelled) return { text: lesson.cancel_reason ? `${t('Bekor qilindi')} · ${tStored(lesson.cancel_reason)}` : t('Bekor qilindi'), tone: 'danger' }
   if (lesson.marked_count > 0) {
     return {
-      text: lesson.absent_count > 0 ? `${lesson.present_count} keldi · ${lesson.absent_count} kelmadi` : `${lesson.present_count} keldi`,
+      text: [t('{n} keldi', { n: lesson.present_count }), lesson.absent_count > 0 ? t('{n} kelmadi', { n: lesson.absent_count }) : ''].filter(Boolean).join(' · '),
       tone: lesson.absent_count > 0 ? 'warning' : 'success',
     }
   }
-  return { text: `${lesson.student_count} o‘quvchi`, tone: 'neutral' }
+  return { text: t('{n} o‘quvchi', { n: lesson.student_count }), tone: 'neutral' }
 }
 
 /** Lessons get a row on first open; returns the id either way. */

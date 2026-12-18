@@ -13,6 +13,7 @@ import { SexChoice } from '../features/SexChoice.tsx'
 import { haptic } from '../lib/telegram.ts'
 import { AGE_BUCKETS, pickBucket, SEX_BUCKETS, TENURE_BUCKETS } from '../lib/students.ts'
 import type { Student } from '@denotika/contracts'
+import { t } from '../lib/i18n.ts'
 
 function AddStudent({ onDone }: { onDone: () => void }) {
   const { coachId } = useAuth()
@@ -58,7 +59,7 @@ function AddStudent({ onDone }: { onDone: () => void }) {
         ...(joinedOn ? { joined_on: joinedOn } : {}),
         ...(planId ? { plan_id: planId, amount_minor: planMinor, starts_on: startsOn } : {}),
       })
-      if (!parsed.success) throw new Error('Ism, telefon raqamlari va reja ma’lumotlarini to‘g‘ri kiriting')
+      if (!parsed.success) throw new Error(t('Ism, telefon raqamlari va reja ma’lumotlarini to‘g‘ri kiriting'))
       return api('POST', '/students', parsed.data, idemKey())
     },
     onSuccess: () => {
@@ -73,49 +74,49 @@ function AddStudent({ onDone }: { onDone: () => void }) {
 
   return (
       <form className="space-y-3" onSubmit={event => { event.preventDefault(); setError(null); create.mutate() }}>
-        <Field label="O‘quvchi ismi">
+        <Field label={t('O‘quvchi ismi')}>
           <Input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Jasur Nazarov" />
         </Field>
-        <BirthDateField label="Tug‘ilgan sana (ixtiyoriy)" value={birthDate} onChange={setBirthDate} />
+        <BirthDateField label={t('Tug‘ilgan sana (ixtiyoriy)')} value={birthDate} onChange={setBirthDate} />
         <SexChoice value={sex} onChange={setSex} />
-        <BirthDateField label="Kelgan sana (bo‘sh qolsa — bugun)" value={joinedOn} onChange={setJoinedOn} minYear={1970} />
-        <Field label="Ota-ona telefoni">
+        <BirthDateField label={t('Kelgan sana (bo‘sh qolsa — bugun)')} value={joinedOn} onChange={setJoinedOn} minYear={1970} />
+        <Field label={t('Ota-ona telefoni')}>
           <Input inputMode="tel" value={parentPhone} onChange={e => setParentPhone(e.target.value)} placeholder="90 123 45 67" />
         </Field>
-        <Field label="O‘quvchi telefoni (ixtiyoriy)">
+        <Field label={t('O‘quvchi telefoni (ixtiyoriy)')}>
           <Input inputMode="tel" value={studentPhone} onChange={e => setStudentPhone(e.target.value)} placeholder="90 123 45 67" />
         </Field>
-        <Field label="Ota-ona ismi (ixtiyoriy)">
+        <Field label={t('Ota-ona ismi (ixtiyoriy)')}>
           <Input value={parentName} onChange={e => setParentName(e.target.value)} placeholder="Nodira" />
         </Field>
-        <Field label="Qarindoshlik">
-          <Select value={relationship} onChange={v => setRelationship(v as typeof relationship)} title="Qarindoshlik"
-            options={[{ value: 'guardian', label: 'Vasiy' }, { value: 'mother', label: 'Ona' }, { value: 'father', label: 'Ota' }]} />
+        <Field label={t('Qarindoshlik')}>
+          <Select value={relationship} onChange={v => setRelationship(v as typeof relationship)} title={t('Qarindoshlik')}
+            options={[{ value: 'guardian', label: t('Vasiy') }, { value: 'mother', label: t('Ona') }, { value: 'father', label: t('Ota') }]} />
         </Field>
-        <Field label="Guruh (ixtiyoriy)">
-          <Select value={groupId} onChange={setGroupId} title="Guruh" placeholder="Guruhsiz"
-            options={[{ value: '', label: 'Guruhsiz' }, ...(groups.data?.data ?? []).map(g => {
+        <Field label={t('Guruh (ixtiyoriy)')}>
+          <Select value={groupId} onChange={setGroupId} title={t('Guruh')} placeholder={t('Guruhsiz')}
+            options={[{ value: '', label: t('Guruhsiz') }, ...(groups.data?.data ?? []).map(g => {
               const seats = groupSeats(g.student_count ?? 0, g.capacity)
-              return { value: g.id, label: seats ? `${g.name} · ${seats.full ? 'to‘lgan' : `${seats.free} bo‘sh`}` : g.name }
+              return { value: g.id, label: seats ? `${g.name} · ${seats.full ? t('to‘lgan') : t('{n} bo‘sh', { n: seats.free })}` : g.name }
             })]} />
         </Field>
-        {pickedFull && <p className="-mt-1 rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">Guruh to‘lgan ({pickedFull}). Baribir qo‘shiladi.</p>}
-        <Field label="Reja (ixtiyoriy)">
-          <Select value={planId} onChange={pickPlan} title="Reja" placeholder="Rejasiz"
-            options={[{ value: '', label: 'Rejasiz' }, ...(plans.data?.data ?? []).map(p => ({ value: p.id, label: p.name }))]} />
+        {pickedFull && <p className="-mt-1 rounded-xl bg-warning/14 px-3 py-2 text-xs text-warning">{t('Guruh to‘lgan ({places}). Baribir qo‘shiladi.', { places: pickedFull })}</p>}
+        <Field label={t('Reja (ixtiyoriy)')}>
+          <Select value={planId} onChange={pickPlan} title={t('Reja')} placeholder={t('Rejasiz')}
+            options={[{ value: '', label: t('Rejasiz') }, ...(plans.data?.data ?? []).map(p => ({ value: p.id, label: p.name }))]} />
         </Field>
         {planId && (
           <>
-            <Field label="Oylik narx (so‘m)" hint="Reja narxi avtomatik to‘ldirildi — o‘zgartirish mumkin.">
+            <Field label={t('Oylik narx (so‘m)')} hint={t('Reja narxi avtomatik to‘ldirildi — o‘zgartirish mumkin.')}>
               <Input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
             </Field>
-            <Field label="Boshlanish sanasi">
-              <DatePicker value={startsOn} onChange={setStartsOn} title="Boshlanish sanasi" />
+            <Field label={t('Boshlanish sanasi')}>
+              <DatePicker value={startsOn} onChange={setStartsOn} title={t('Boshlanish sanasi')} />
             </Field>
           </>
         )}
         {error ? <ErrorState error={error} /> : null}
-        <Button type="submit" full loading={create.isPending} disabled={!phoneSchema.safeParse(normalizePhone(parentPhone)).success || (!!studentPhone.trim() && !phoneSchema.safeParse(normalizePhone(studentPhone)).success) || (!!planId && (!planMinor || !startsOn))}>Qo‘shish</Button>
+        <Button type="submit" full loading={create.isPending} disabled={!phoneSchema.safeParse(normalizePhone(parentPhone)).success || (!!studentPhone.trim() && !phoneSchema.safeParse(normalizePhone(studentPhone)).success) || (!!planId && (!planMinor || !startsOn))}>{t('Qo‘shish')}</Button>
       </form>
   )
 }
@@ -165,52 +166,52 @@ export function Students() {
   const visible = (filter === 'stopped' ? archived : all.filter(matches)).filter(passesExtra)
     .filter(s => !needle || s.full_name.toLowerCase().includes(needle) || (!!s.telegram && s.telegram.toLowerCase().includes(needle.replace(/^@/, ''))) || (digits.length >= 3 && (s.parent_phone.includes(digits) || (s.phone ?? '').includes(digits))))
   const filters: { id: Filter; label: string }[] = [
-    { id: 'all', label: 'Hammasi' },
-    { id: 'debt', label: 'Qarzdor' },
-    { id: 'paid', label: 'To‘lagan' },
-    ...(counts.unlinked > 0 || filter === 'unlinked' ? [{ id: 'unlinked' as const, label: 'Ulanmagan' }] : []),
-    ...(counts.paused > 0 || filter === 'paused' ? [{ id: 'paused' as const, label: 'Pauzada' }] : []),
-    ...(counts.stopped > 0 || filter === 'stopped' ? [{ id: 'stopped' as const, label: 'To‘xtatilgan' }] : []),
+    { id: 'all', label: t('Hammasi') },
+    { id: 'debt', label: t('Qarzdor') },
+    { id: 'paid', label: t('To‘lagan') },
+    ...(counts.unlinked > 0 || filter === 'unlinked' ? [{ id: 'unlinked' as const, label: t('Ulanmagan') }] : []),
+    ...(counts.paused > 0 || filter === 'paused' ? [{ id: 'paused' as const, label: t('Pauzada') }] : []),
+    ...(counts.stopped > 0 || filter === 'stopped' ? [{ id: 'stopped' as const, label: t('To‘xtatilgan') }] : []),
   ]
 
   return (
     <Screen
-      title="O‘quvchilar"
-      subtitle={`${all.length} ta · ${groups.data?.data.length ?? 0} guruh`}
-      action={<IconButton label="O‘quvchi qo‘shish" onClick={() => setAdding(true)}><Plus size={22} strokeWidth={2.8} /></IconButton>}
+      title={t('O‘quvchilar')}
+      subtitle={`${t('{n} ta|students', { n: all.length })} · ${t('{n} guruh', { n: groups.data?.data.length ?? 0 })}`}
+      action={<IconButton label={t('O‘quvchi qo‘shish')} onClick={() => setAdding(true)}><Plus size={22} strokeWidth={2.8} /></IconButton>}
     >
-      <Sheet open={adding} onClose={() => setAdding(false)} title="Yangi o‘quvchi">
+      <Sheet open={adding} onClose={() => setAdding(false)} title={t('Yangi o‘quvchi')}>
         <AddStudent onDone={() => setAdding(false)} />
       </Sheet>
       {everyone.length > 0 && (
         <div className="space-y-3">
           <div className="flex gap-2">
-            <div className="min-w-0 flex-1"><SearchField value={query} onChange={setQuery} placeholder="Ism, telefon yoki @telegram" /></div>
-            <button type="button" aria-label={`Filtr${extraActive.length ? ` (${extraActive.length})` : ''}`} onClick={() => { haptic('light'); setFiltersOpen(true) }}
+            <div className="min-w-0 flex-1"><SearchField value={query} onChange={setQuery} placeholder={t('Ism, telefon yoki @telegram')} /></div>
+            <button type="button" aria-label={`${t('Filtr')}${extraActive.length ? ` (${extraActive.length})` : ''}`} onClick={() => { haptic('light'); setFiltersOpen(true) }}
               className={`press relative flex h-12 w-12 flex-none items-center justify-center rounded-[14px] border ${extraActive.length ? 'border-accent text-accent' : 'border-border-strong text-hint'} bg-card`}>
               <SlidersHorizontal size={18} aria-hidden="true" />
               {extraActive.length > 0 && <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[0.68rem] font-bold text-accent-text">{extraActive.length}</span>}
             </button>
-            <Link to="/app/student-stats" aria-label="Statistika" onClick={() => haptic('light')} className="press flex h-12 w-12 flex-none items-center justify-center rounded-[14px] border border-border-strong bg-card text-hint">
+            <Link to="/app/student-stats" aria-label={t('Statistika')} onClick={() => haptic('light')} className="press flex h-12 w-12 flex-none items-center justify-center rounded-[14px] border border-border-strong bg-card text-hint">
               <BarChart3 size={18} aria-hidden="true" />
             </Link>
           </div>
-          <FilterChips label="Holat bo‘yicha saralash" value={filter} onChange={setFilter} options={filters.map(f => ({ ...f, count: counts[f.id] }))} />
+          <FilterChips label={t('Holat bo‘yicha saralash')} value={filter} onChange={setFilter} options={filters.map(f => ({ ...f, count: counts[f.id] }))} />
           {extraActive.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {extraActive.map(([key, bucket]) => (
-                <button key={key} type="button" onClick={() => update(key, '')} aria-label={`${bucket.label} filtrini olib tashlash`}
+                <button key={key} type="button" onClick={() => update(key, '')} aria-label={t('{name} filtrini olib tashlash', { name: bucket.label })}
                   className="press inline-flex items-center gap-1 rounded-full bg-accent/14 px-3 py-1.5 text-xs font-semibold text-accent">
-                  {key === 'yosh' ? `${bucket.label} yosh` : key === 'staj' ? `Qatnagan: ${bucket.label}` : bucket.label}<X size={13} aria-hidden="true" />
+                  {key === 'yosh' ? t('{range} yosh', { range: bucket.label }) : key === 'staj' ? `${t('Qatnagan')}: ${bucket.label}` : bucket.label}<X size={13} aria-hidden="true" />
                 </button>
               ))}
             </div>
           )}
         </div>
       )}
-      <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filtr">
+      <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} title={t('Filtr')}>
         <div className="space-y-4">
-          {([['jins', 'Jinsi', SEX_BUCKETS], ['yosh', 'Yosh', AGE_BUCKETS], ['staj', 'Qatnagan', TENURE_BUCKETS]] as const).map(([key, label, buckets]) => (
+          {([['jins', t('Jinsi'), SEX_BUCKETS], ['yosh', t('Yosh'), AGE_BUCKETS], ['staj', t('Qatnagan'), TENURE_BUCKETS]] as const).map(([key, label, buckets]) => (
             <div key={key} className="space-y-2">
               <span className="label">{label}</span>
               <div className="flex flex-wrap gap-2">
@@ -227,17 +228,17 @@ export function Students() {
             </div>
           ))}
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="ghost" onClick={() => { for (const key of ['jins', 'yosh', 'staj']) update(key, '') }}>Tozalash</Button>
-            <Button onClick={() => setFiltersOpen(false)}>Ko‘rsatish · {visible.length}</Button>
+            <Button variant="ghost" onClick={() => { for (const key of ['jins', 'yosh', 'staj']) update(key, '') }}>{t('Tozalash')}</Button>
+            <Button onClick={() => setFiltersOpen(false)}>{t('Ko‘rsatish')} · {visible.length}</Button>
           </div>
         </div>
       </Sheet>
       {list.isPending ? <ListSkeleton rows={6} /> : null}
       {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
       {list.data && everyone.length === 0 ? (
-        <Empty title="Hozircha o‘quvchi yo‘q" hint="Birinchi o‘quvchini qo‘shing va to‘lovlarni kuzating." action={<Button onClick={() => setAdding(true)}>Qo‘shish</Button>} />
+        <Empty title={t('Hozircha o‘quvchi yo‘q')} hint={t('Birinchi o‘quvchini qo‘shing va to‘lovlarni kuzating.')} action={<Button onClick={() => setAdding(true)}>{t('Qo‘shish')}</Button>} />
       ) : list.data && visible.length === 0 ? (
-        <p className="py-6 text-center text-sm text-hint">{all.length === 0 && filter !== 'stopped' ? 'Faol o‘quvchi yo‘q' : 'Hech kim topilmadi'}</p>
+        <p className="py-6 text-center text-sm text-hint">{all.length === 0 && filter !== 'stopped' ? t('Faol o‘quvchi yo‘q') : t('Hech kim topilmadi')}</p>
       ) : (
         <div className="space-y-2">
           {visible.map(student => {
@@ -248,12 +249,12 @@ export function Students() {
                   <Avatar name={student.full_name} src={student.avatar_url} status={isStopped(student) || student.status === 'paused' ? 'idle' : debt ? 'debt' : 'paid'} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{student.full_name}</p>
-                    <p className="truncate text-xs text-hint">{student.plan_name ?? 'Rejasiz'}{student.group_name ? ` · ${student.group_name}` : ''}</p>
+                    <p className="truncate text-xs text-hint">{student.plan_name ?? t('Rejasiz')}{student.group_name ? ` · ${student.group_name}` : ''}</p>
                   </div>
-                  {student.status === 'paused' && !debt ? <span className="shrink-0 text-xs font-semibold text-warning">Pauzada</span>
+                  {student.status === 'paused' && !debt ? <span className="shrink-0 text-xs font-semibold text-warning">{t('Pauzada')}</span>
                     : debt
                     ? <span className="num shrink-0 text-[0.95rem] text-danger">−{formatSom(student.balance_minor)}</span>
-                    : <span className="shrink-0 text-xs font-semibold text-success">To‘langan</span>}
+                    : <span className="shrink-0 text-xs font-semibold text-success">{t('To‘langan')}</span>}
                 </Card>
               </Link>
             )

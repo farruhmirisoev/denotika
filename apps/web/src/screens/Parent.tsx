@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import type { Charge, Payment, Student } from '@denotika/contracts'
 import { api } from '../lib/api.ts'
 import { useRealtimeSync } from '../lib/realtime.ts'
@@ -8,19 +8,24 @@ import { Avatar, Button, Card, DetailSkeleton, Empty, ErrorState, Eyebrow, HeroA
 import { formatDateDisplay, formatInstant } from '../lib/format.ts'
 import { haptic } from '../lib/telegram.ts'
 import { ParentAttendance } from '../features/ParentAttendance.tsx'
+import { language, t, tStored, tx } from '../lib/i18n.ts'
+import { useAuth } from '../session.tsx'
+import { LanguageField } from '../features/LanguageField.tsx'
 
 // A linked parent does not need the app: payment and attendance messages
 // arrive in the bot chat. Opening the app shows who they are linked to and,
 // one tap away, the read-only balance and attendance view.
 export function ParentHome() {
   const [details, setDetails] = useState(false)
+  const { chooseLanguage } = useAuth()
+  const changeLanguage = useMutation({ mutationFn: chooseLanguage })
   const children = useQuery({ queryKey: ['parent-children'], queryFn: () => api<{ data: Student[] }>('GET', '/parent/me') })
   if (details) return <ParentView />
   if (children.isPending) return <DetailSkeleton />
-  if (children.isError) return <Screen title="Ulandingiz"><ErrorState error={children.error} onRetry={() => void children.refetch()} /></Screen>
+  if (children.isError) return <Screen title={t('Ulandingiz')}><ErrorState error={children.error} onRetry={() => void children.refetch()} /></Screen>
   const kids = children.data?.data ?? []
   return (
-    <Screen title="Ulandingiz" subtitle="Xabarlar Telegram'dagi bot chatiga keladi">
+    <Screen title={t('Ulandingiz')} subtitle={t('Xabarlar Telegram\'dagi bot chatiga keladi')}>
       <Card className="space-y-4 p-5">
         <div className="space-y-2.5">
           {kids.map(kid => (
@@ -28,14 +33,16 @@ export function ParentHome() {
               <Avatar name={kid.full_name} size={40} />
               <div className="min-w-0">
                 <p className="truncate font-semibold">{kid.full_name}</p>
-                <p className="truncate text-xs text-hint">{kid.group_name || 'Ota-ona sifatida ulangan'}</p>
+                <p className="truncate text-xs text-hint">{kid.group_name || t('Ota-ona sifatida ulangan')}</p>
               </div>
             </div>
           ))}
         </div>
-        <p className="text-sm text-hint">To‘lov eslatmalari va davomat xabarlari shu bot orqali keladi. Ilovani ochish shart emas.</p>
-        <Button variant="ghost" full onClick={() => { haptic('selection'); setDetails(true) }}>Hisob va davomatni ko‘rish</Button>
+        <p className="text-sm text-hint">{t('To‘lov eslatmalari va davomat xabarlari shu bot orqali keladi. Ilovani ochish shart emas.')}</p>
+        <Button variant="ghost" full onClick={() => { haptic('selection'); setDetails(true) }}>{t('Hisob va davomatni ko‘rish')}</Button>
       </Card>
+      <LanguageField value={language()} onChange={next => changeLanguage.mutate(next)} />
+      {changeLanguage.isError && <ErrorState error={changeLanguage.error} />}
     </Screen>
   )
 }
@@ -60,15 +67,15 @@ export function ParentView() {
   })
 
   if (children.isPending) return <DetailSkeleton />
-  if (children.isError) return <Screen title="Farzandim"><ErrorState error={children.error} onRetry={() => void children.refetch()} /></Screen>
+  if (children.isError) return <Screen title={t('Farzandim')}><ErrorState error={children.error} onRetry={() => void children.refetch()} /></Screen>
   const kids = children.data?.data ?? []
-  if (kids.length === 0) return <Screen title="Farzandim"><Empty title="Bog‘langan o‘quvchi yo‘q" hint="Murabbiy taklifini kuting yoki qabul qiling." /></Screen>
+  if (kids.length === 0) return <Screen title={t('Farzandim')}><Empty title={t('Bog‘langan o‘quvchi yo‘q')} hint={t('Murabbiy taklifini kuting yoki qabul qiling.')} /></Screen>
 
   const child = kids.find(k => k.id === active) ?? kids[0]
   const openCharges = (charges.data?.data ?? []).filter(c => BigInt(c.balance_minor) > 0n)
 
   return (
-    <Screen title="Farzandim" subtitle="Faqat ko‘rish rejimi">
+    <Screen title={t('Farzandim')} subtitle={t('Faqat ko‘rish rejimi')}>
       {kids.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {kids.map(kid => (
@@ -87,28 +94,28 @@ export function ParentView() {
             <p className="truncate text-xs text-hint">{[child.group_name, child.plan_name].filter(Boolean).join(' · ') || '—'}</p>
           </div>
         </div>
-        <Eyebrow>Jami qarz</Eyebrow>
+        <Eyebrow>{t('Jami qarz')}</Eyebrow>
         <HeroAmount minor={child.balance_minor} tone={BigInt(child.balance_minor) > 0n ? 'danger' : 'accent'} />
         <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
-          <div className="rounded-xl bg-surface px-3 py-2.5">Muddati o‘tgan<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(child.overdue_minor)}</p></div>
-          <div className="rounded-xl bg-surface px-3 py-2.5">Keyingi to‘lov<p className="mt-0.5 text-sm font-semibold text-text">{child.next_due ? formatDateDisplay(child.next_due) : '—'}</p></div>
+          <div className="rounded-xl bg-surface px-3 py-2.5">{t('Muddati o‘tgan')}<p className="mt-0.5 text-sm font-semibold text-text">{formatSom(child.overdue_minor)}</p></div>
+          <div className="rounded-xl bg-surface px-3 py-2.5">{t('Keyingi to‘lov')}<p className="mt-0.5 text-sm font-semibold text-text">{child.next_due ? formatDateDisplay(child.next_due) : '—'}</p></div>
         </div>
         {BigInt(child.credit_minor ?? '0') > 0n && (
-          <p className="rounded-xl bg-accent/8 px-3 py-2.5 text-xs text-hint">Oldindan to‘langan: <span className="num text-sm text-accent">{formatSom(child.credit_minor ?? '0')}</span> so‘m · keyingi oylar shundan to‘lanadi</p>
+          <p className="rounded-xl bg-accent/8 px-3 py-2.5 text-xs text-hint">{tx('Oldindan to‘langan: {amount} so‘m · keyingi oylar shundan to‘lanadi', { amount: <span className="num text-sm text-accent">{formatSom(child.credit_minor ?? '0')}</span> })}</p>
         )}
       </Card>
 
       <ParentAttendance key={child.id} studentId={child.id} />
 
       <section>
-        <SectionTitle>To‘lanmagan hisoblar</SectionTitle>
-        {charges.isPending ? <ListSkeleton rows={2} avatar={false} /> : charges.isError ? <ErrorState error={charges.error} onRetry={() => void charges.refetch()} /> : openCharges.length === 0 ? <Empty title="Qarz yo‘q" hint="Barcha to‘lovlar amalga oshirilgan." /> : (
+        <SectionTitle>{t('To‘lanmagan hisoblar')}</SectionTitle>
+        {charges.isPending ? <ListSkeleton rows={2} avatar={false} /> : charges.isError ? <ErrorState error={charges.error} onRetry={() => void charges.refetch()} /> : openCharges.length === 0 ? <Empty title={t('Qarz yo‘q')} hint={t('Barcha to‘lovlar amalga oshirilgan.')} /> : (
           <div className="space-y-2">
             {openCharges.map(charge => (
               <Card key={charge.id} className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{charge.title}</p>
-                  <p className="text-xs text-hint">Muddat: {formatDateDisplay(charge.due_date)}</p>
+                  <p className="truncate text-sm font-semibold">{tStored(charge.title)}</p>
+                  <p className="text-xs text-hint">{t('Muddat')}: {formatDateDisplay(charge.due_date)}</p>
                 </div>
                 <span className="num shrink-0 text-[0.95rem] text-danger">{formatSom(charge.balance_minor)}</span>
               </Card>
@@ -118,8 +125,8 @@ export function ParentView() {
       </section>
 
       <section>
-        <SectionTitle>To‘lov tarixi</SectionTitle>
-        {payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : (payments.data?.data ?? []).length === 0 ? <Empty title="To‘lovlar yo‘q" /> : (
+        <SectionTitle>{t('To‘lov tarixi')}</SectionTitle>
+        {payments.isPending ? <ListSkeleton rows={2} avatar={false} /> : payments.isError ? <ErrorState error={payments.error} onRetry={() => void payments.refetch()} /> : (payments.data?.data ?? []).length === 0 ? <Empty title={t('To‘lovlar yo‘q')} /> : (
           <div className="space-y-2">
             {payments.data?.data.map(payment => (
               <Card key={payment.id} className="flex items-center justify-between gap-2">

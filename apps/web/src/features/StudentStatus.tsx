@@ -8,17 +8,18 @@ import { formatDuration, STATUS } from '../lib/students.ts'
 import { haptic } from '../lib/telegram.ts'
 import { useAuth } from '../session.tsx'
 import { Button, Card, Chip, DatePicker, ErrorState, Eyebrow, Field, Input, Sheet } from '../ui.tsx'
+import { t, tStored, type Key } from '../lib/i18n.ts'
 
 type Action = 'pause' | 'resume' | 'stop' | 'restart'
 
-const SHEET: Record<Action, { title: string; confirm: string; body: string; date: string }> = {
+const SHEET: Record<Action, { title: Key; confirm: Key; body: Key; date: Key }> = {
   pause: { title: 'Pauza', confirm: 'Pauzaga qo‘yish', date: 'Qachondan', body: 'Pauza vaqtida oylik to‘lov yozilmaydi. Shu davrga oldindan to‘langan pul balansga qaytadi.' },
   resume: { title: 'Davom ettirish', confirm: 'Davom ettirish', date: 'Qachondan', body: 'Oylik to‘lov keyingi muddatdan yana yoziladi.' },
   stop: { title: 'Mashg‘ulotni to‘xtatish', confirm: 'To‘xtatish', date: 'Oxirgi kun', body: 'Reja to‘xtaydi, o‘quvchi «To‘xtatilgan» ro‘yxatiga o‘tadi. To‘lovlar tarixi saqlanadi, istalgan vaqt qayta boshlash mumkin.' },
   restart: { title: 'Qayta boshlash', confirm: 'Qayta boshlash', date: 'Qachondan', body: 'Oxirgi reja shu kundan keyingi muddatdan davom etadi. Oradagi oylar uchun to‘lov yozilmaydi.' },
 }
 const PAUSE_REASONS = ['Kasallik', 'Ta’til', 'Safar']
-const EVENT_LABEL: Record<StatusEvent['status'], string> = { active: 'Davom etdi', paused: 'Pauza', stopped: 'To‘xtatildi' }
+const EVENT_LABEL: Record<StatusEvent['status'], Key> = { active: 'Davom etdi', paused: 'Pauza', stopped: 'To‘xtatildi' }
 
 /** Status, time trained and the history of pauses and stops, with the actions
  * that change them. Days are counted by the server from the history. */
@@ -52,24 +53,24 @@ export function StudentStatus({ student }: { student: Student }) {
   return (
     <Card className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <Eyebrow>Qatnashish</Eyebrow>
+        <Eyebrow>{t('Qatnashish')}</Eyebrow>
         <Chip tone={status === 'active' ? 'success' : status === 'paused' ? 'warning' : undefined}>
-          {STATUS[status]}{status === 'paused' && student.paused_on ? ` · ${formatDateDisplay(student.paused_on)} dan` : ''}
+          {STATUS[status]}{status === 'paused' && student.paused_on ? ` · ${t('{date} dan', { date: formatDateDisplay(student.paused_on) })}` : ''}
         </Chip>
       </div>
       <div className="grid grid-cols-2 gap-2.5 text-xs text-hint">
-        <div className="rounded-xl bg-surface px-3 py-2.5">Qatnagan<p className="mt-0.5 text-sm font-semibold text-text">{formatDuration(student.active_days ?? 0)}</p></div>
-        <div className="rounded-xl bg-surface px-3 py-2.5">Kelgan<p className="mt-0.5 text-sm font-semibold text-text">{student.joined_on ? formatDateDisplay(student.joined_on) : '—'}</p></div>
+        <div className="rounded-xl bg-surface px-3 py-2.5">{t('Qatnagan')}<p className="mt-0.5 text-sm font-semibold text-text">{formatDuration(student.active_days ?? 0)}</p></div>
+        <div className="rounded-xl bg-surface px-3 py-2.5">{t('Kelgan')}<p className="mt-0.5 text-sm font-semibold text-text">{student.joined_on ? formatDateDisplay(student.joined_on) : '—'}</p></div>
       </div>
-      {(student.paused_days ?? 0) > 0 && <p className="text-xs text-hint">Pauzada jami: {formatDuration(student.paused_days ?? 0)}</p>}
+      {(student.paused_days ?? 0) > 0 && <p className="text-xs text-hint">{t('Pauzada jami: {time}', { time: formatDuration(student.paused_days ?? 0) })}</p>}
 
       {events.length > 0 && (
-        <ol className="space-y-1.5 border-l border-border-strong pl-3 text-xs" aria-label="Qatnashish tarixi">
-          <li className="text-hint"><span className="text-text">{student.joined_on ? formatDateDisplay(student.joined_on) : ''}</span> · Boshladi</li>
+        <ol className="space-y-1.5 border-l border-border-strong pl-3 text-xs" aria-label={t('Qatnashish tarixi')}>
+          <li className="text-hint"><span className="text-text">{student.joined_on ? formatDateDisplay(student.joined_on) : ''}</span> · {t('Boshladi')}</li>
           {events.map((event, index) => (
             <li key={event.id} className="text-hint">
-              <span className="text-text">{formatDateDisplay(event.on_date)}</span> · {event.status === 'active' && events[index - 1]?.status === 'stopped' ? 'Qayta boshladi' : EVENT_LABEL[event.status]}
-              {event.reason ? ` · ${event.reason}` : ''}
+              <span className="text-text">{formatDateDisplay(event.on_date)}</span> · {event.status === 'active' && events[index - 1]?.status === 'stopped' ? t('Qayta boshladi') : t(EVENT_LABEL[event.status])}
+              {event.reason ? ` · ${tStored(event.reason)}` : ''}
             </li>
           ))}
         </ol>
@@ -77,39 +78,39 @@ export function StudentStatus({ student }: { student: Student }) {
 
       {status === 'active' && (
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="ghost" onClick={() => open('pause')}>Pauza</Button>
-          <Button variant="ghost" onClick={() => open('stop')}>To‘xtatish</Button>
+          <Button variant="ghost" onClick={() => open('pause')}>{t('Pauza')}</Button>
+          <Button variant="ghost" onClick={() => open('stop')}>{t('To‘xtatish')}</Button>
         </div>
       )}
       {status === 'paused' && (
         <div className="grid grid-cols-2 gap-2">
-          <Button onClick={() => open('resume')}>Davom ettirish</Button>
-          <Button variant="ghost" onClick={() => open('stop')}>To‘xtatish</Button>
+          <Button onClick={() => open('resume')}>{t('Davom ettirish')}</Button>
+          <Button variant="ghost" onClick={() => open('stop')}>{t('To‘xtatish')}</Button>
         </div>
       )}
-      {status === 'stopped' && <Button full onClick={() => open('restart')}>Qayta boshlash</Button>}
+      {status === 'stopped' && <Button full onClick={() => open('restart')}>{t('Qayta boshlash')}</Button>}
 
-      <Sheet open={!!action} onClose={() => setAction(null)} title={action ? SHEET[action].title : ''}>
+      <Sheet open={!!action} onClose={() => setAction(null)} title={action ? t(SHEET[action].title) : ''}>
         {action && (
           <div className="space-y-3">
-            <p className="text-sm text-hint">{SHEET[action].body}</p>
-            <Field label={SHEET[action].date}><DatePicker value={on} onChange={setOn} min={min} title={SHEET[action].date} /></Field>
+            <p className="text-sm text-hint">{t(SHEET[action].body)}</p>
+            <Field label={t(SHEET[action].date)}><DatePicker value={on} onChange={setOn} min={min} title={t(SHEET[action].date)} /></Field>
             {reasons.length > 0 && (
               <div className="space-y-2">
-                <span className="label">Sabab (ixtiyoriy)</span>
+                <span className="label">{t('Sabab (ixtiyoriy)')}</span>
                 <div className="flex flex-wrap gap-2">
                   {reasons.map(text => (
                     <button key={text} type="button" aria-pressed={reason === text} onClick={() => { haptic('selection'); setReason(reason === text ? '' : text) }}
                       className={`press rounded-full border px-3 py-1.5 text-xs font-semibold ${reason === text ? 'border-accent bg-accent text-accent-text' : 'border-border-strong bg-surface text-[#b4bcc6]'}`}>
-                      {text}
+                      {tStored(text)}
                     </button>
                   ))}
                 </div>
-                <Input value={reason} onChange={e => setReason(e.target.value)} maxLength={200} placeholder="Yoki o‘zingiz yozing" aria-label="Sabab" />
+                <Input value={tStored(reason)} onChange={e => setReason(e.target.value)} maxLength={200} placeholder={t('Yoki o‘zingiz yozing')} aria-label={t('Sabab')} />
               </div>
             )}
             {change.isError && <ErrorState error={change.error} />}
-            <Button full variant={action === 'stop' ? 'danger' : 'primary'} loading={change.isPending} disabled={!on} onClick={() => change.mutate(action)}>{SHEET[action].confirm}</Button>
+            <Button full variant={action === 'stop' ? 'danger' : 'primary'} loading={change.isPending} disabled={!on} onClick={() => change.mutate(action)}>{t(SHEET[action].confirm)}</Button>
           </div>
         )}
       </Sheet>

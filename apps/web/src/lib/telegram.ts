@@ -69,6 +69,11 @@ export const initData = webapp?.initData ?? ''
 // start_param carries the invitation token from a t.me/<bot>?start=<token> deep link.
 export const startParam = webapp?.initDataUnsafe?.start_param ?? ''
 
+// Who opened the app and their Telegram app's language (e.g. "ru", "en-US").
+// Display only: the server reads both from the signed initData.
+export const telegramUserId = webapp?.initDataUnsafe?.user?.id ?? 0
+export const telegramLanguageCode = webapp?.initDataUnsafe?.user?.language_code
+
 // Bot username (VITE_BOT_USERNAME) used to open the private chat for contact sharing.
 export const botUsername = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?? ''
 export function openBotChat(): void {

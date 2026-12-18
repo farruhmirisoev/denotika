@@ -1,8 +1,10 @@
-// One place that turns API/validation error codes into plain Uzbek for coaches
+// One place that turns API/validation error codes into plain words for coaches
 // and parents. Unknown codes fall back to a friendly generic line; raw codes
 // are never shown.
 
-const MESSAGES: Record<string, string> = {
+import { t, type Key } from './i18n.ts'
+
+const MESSAGES: Record<string, Key> = {
   NETWORK: 'Internet aloqasi yo‘q. Tarmoqni tekshirib, qayta urinib ko‘ring.',
   TIMEOUT: 'Server javob bermadi. Birozdan so‘ng qayta urinib ko‘ring.',
   RATE_LIMITED: 'Juda ko‘p urinish. Bir daqiqadan so‘ng qayta urinib ko‘ring.',
@@ -52,7 +54,7 @@ const MESSAGES: Record<string, string> = {
   LESSON_IN_FUTURE: 'Davomatni dars kuni belgilash mumkin.',
 }
 
-export const GENERIC_ERROR = 'Nimadir xato ketdi. Qayta urinib ko‘ring.'
+const GENERIC_ERROR: Key = 'Nimadir xato ketdi. Qayta urinib ko‘ring.'
 
 export function errorCode(error: unknown): string {
   if (!error) return ''
@@ -63,10 +65,10 @@ export function errorCode(error: unknown): string {
 }
 
 /** Plain-language message for any thrown value. Client-side form messages
- * (already Uzbek sentences) pass through unchanged. */
+ * (already translated sentences) pass through unchanged. */
 export function errorMessage(error: unknown): string {
   const code = errorCode(error)
-  if (MESSAGES[code]) return MESSAGES[code]
-  if (/^[A-Z][A-Z0-9_]+$/.test(code) || !code) return GENERIC_ERROR
+  if (MESSAGES[code]) return t(MESSAGES[code])
+  if (/^[A-Z][A-Z0-9_]+$/.test(code) || !code) return t(GENERIC_ERROR)
   return code
 }

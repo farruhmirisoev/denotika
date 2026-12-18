@@ -8,8 +8,8 @@ import { Card, Empty, ErrorState, Eyebrow, ListSkeleton, Screen } from '../ui.ts
 import { useBack } from '../lib/back.ts'
 import { todayISO } from '../lib/format.ts'
 import { AGE_BUCKETS, formatDuration, SEX_BUCKETS, TENURE_BUCKETS } from '../lib/students.ts'
-
-const MONTH_INITIAL = ['Y', 'F', 'M', 'A', 'M', 'I', 'I', 'A', 'S', 'O', 'N', 'D']
+import { t, tStored } from '../lib/i18n.ts'
+import { dateNames } from '../i18n/dates.ts'
 
 /** One tappable row: label, count and a bar scaled to the largest row. */
 function BarRow({ label, count, max, to }: { label: string; count: number; max: number; to: string }) {
@@ -32,8 +32,8 @@ export function StudentStats() {
   useBack('/app/students')
   const list = useQuery({ queryKey: ['students', coachId], queryFn: () => fetchAll<Student>('/students') })
 
-  if (list.isPending) return <Screen title="Statistika"><ListSkeleton rows={5} avatar={false} /></Screen>
-  if (list.isError) return <Screen title="Statistika"><ErrorState error={list.error} onRetry={() => void list.refetch()} /></Screen>
+  if (list.isPending) return <Screen title={t('Statistika')}><ListSkeleton rows={5} avatar={false} /></Screen>
+  if (list.isError) return <Screen title={t('Statistika')}><ErrorState error={list.error} onRetry={() => void list.refetch()} /></Screen>
 
   const everyone = list.data.data
   const stopped = everyone.filter(s => (s.status ?? (s.archived_at ? 'stopped' : 'active')) === 'stopped')
@@ -48,14 +48,14 @@ export function StudentStats() {
   const months = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1)
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    return { key, label: MONTH_INITIAL[d.getMonth()], joined: everyone.filter(s => s.joined_on?.startsWith(key)).length, left: stopped.filter(s => s.stopped_on?.startsWith(key)).length }
+    return { key, label: dateNames().long[d.getMonth()][0], joined: everyone.filter(s => s.joined_on?.startsWith(key)).length, left: stopped.filter(s => s.stopped_on?.startsWith(key)).length }
   })
   const monthMax = Math.max(1, ...months.map(m => Math.max(m.joined, m.left)))
   const joined12 = months.reduce((n, m) => n + m.joined, 0)
   const left12 = months.reduce((n, m) => n + m.left, 0)
 
   const reasons = Object.entries(stopped.reduce<Record<string, number>>((acc, s) => {
-    const key = s.stopped_reason || 'Ko‘rsatilmagan'
+    const key = s.stopped_reason ? tStored(s.stopped_reason) : t('Ko‘rsatilmagan')
     acc[key] = (acc[key] ?? 0) + 1
     return acc
   }, {})).sort((a, b) => b[1] - a[1])
@@ -73,11 +73,11 @@ export function StudentStats() {
   }
 
   return (
-    <Screen title="Statistika" subtitle={`${current.length} ta o‘quvchi`}>
-      {everyone.length === 0 ? <Empty title="O‘quvchilar yo‘q" hint="O‘quvchi qo‘shilgach, statistika shu yerda paydo bo‘ladi." /> : (
+    <Screen title={t('Statistika')} subtitle={t('{n} ta o‘quvchi', { n: current.length })}>
+      {everyone.length === 0 ? <Empty title={t('O‘quvchilar yo‘q')} hint={t('O‘quvchi qo‘shilgach, statistika shu yerda paydo bo‘ladi.')} /> : (
         <>
           <div className="grid grid-cols-3 gap-2">
-            {([['Faol', active.length, '/app/students', 'text-accent'], ['Pauzada', paused.length, '/app/students?filter=paused', 'text-warning'], ['Bu yil to‘xtatgan', stoppedThisYear.length, '/app/students?filter=stopped', 'text-danger']] as const).map(([label, n, to, tone]) => (
+            {([[t('Faol|many'), active.length, '/app/students', 'text-accent'], [t('Pauzada'), paused.length, '/app/students?filter=paused', 'text-warning'], [t('Bu yil to‘xtatgan'), stoppedThisYear.length, '/app/students?filter=stopped', 'text-danger']] as const).map(([label, n, to, tone]) => (
               <Link key={label} to={to} className="press block">
                 <Card className="h-full space-y-1 p-3 text-center">
                   <p className={`num text-xl leading-none ${tone}`}>{n}</p>
@@ -87,19 +87,19 @@ export function StudentStats() {
             ))}
           </div>
 
-          {section('Jinsi', SEX_BUCKETS, 'jins')}
-          {section('Yosh', AGE_BUCKETS, 'yosh')}
-          {section('Qatnagan', TENURE_BUCKETS, 'staj', `o‘rtacha ${formatDuration(avgDays)}`)}
+          {section(t('Jinsi'), SEX_BUCKETS, 'jins')}
+          {section(t('Yosh'), AGE_BUCKETS, 'yosh')}
+          {section(t('Qatnagan'), TENURE_BUCKETS, 'staj', t('o‘rtacha {time}', { time: formatDuration(avgDays) }))}
 
           <Card className="space-y-3">
             <div className="flex items-baseline justify-between gap-2">
-              <Eyebrow>12 oy</Eyebrow>
+              <Eyebrow>{t('12 oy')}</Eyebrow>
               <span className="flex items-center gap-3 text-xs text-hint">
-                <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-accent" aria-hidden="true" />Kelgan {joined12}</span>
-                <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-flare" aria-hidden="true" />To‘xtatgan {left12}</span>
+                <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-accent" aria-hidden="true" />{t('Kelgan {count}', { count: joined12 })}</span>
+                <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-flare" aria-hidden="true" />{t('To‘xtatgan {count}', { count: left12 })}</span>
               </span>
             </div>
-            <div className="flex h-24 items-end gap-1" role="img" aria-label={`Oxirgi 12 oyda ${joined12} kelgan, ${left12} to‘xtatgan`}>
+            <div className="flex h-24 items-end gap-1" role="img" aria-label={t('Oxirgi 12 oyda {joined} kelgan, {left} to‘xtatgan', { joined: joined12, left: left12 })}>
               {months.map(m => (
                 <div key={m.key} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
                   <div className="flex h-full w-full items-end justify-center gap-[2px]">
@@ -114,7 +114,7 @@ export function StudentStats() {
 
           {reasons.length > 0 && (
             <Card className="space-y-1">
-              <Eyebrow>To‘xtatish sabablari</Eyebrow>
+              <Eyebrow>{t('To‘xtatish sabablari')}</Eyebrow>
               {reasons.map(([reason, n]) => <BarRow key={reason} label={reason} count={n} max={reasons[0][1]} to="/app/students?filter=stopped" />)}
             </Card>
           )}

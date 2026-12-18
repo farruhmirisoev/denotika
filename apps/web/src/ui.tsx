@@ -6,6 +6,7 @@ import { errorMessage } from './lib/errors.ts'
 import { heroSize } from './lib/money.ts'
 import { BrandLoader, Logo, RunLoader } from './ui/Logo.tsx'
 import { Sheet } from './ui/Sheet.tsx'
+import { t } from './lib/i18n.ts'
 
 // Shared presentational primitives. All colors come from the Night Session
 // brand tokens in index.css (@theme), never hard-coded.
@@ -107,7 +108,7 @@ export function Progress({ value, tone = 'accent', className = '' }: { value: nu
 /** Compact payment state for list rows: an icon with an accessible name (and a
  * tooltip) instead of a wide chip. The row's strikethrough and reason line carry the detail. */
 export function PaymentStatus({ reversed }: { reversed: boolean }) {
-  const label = reversed ? 'Bekor qilingan' : 'Qabul qilindi'
+  const label = reversed ? t('Bekor qilingan') : t('Qabul qilindi')
   return (
     <span role="img" aria-label={label} title={label}
       className={`flex h-9 w-9 flex-none items-center justify-center rounded-full ${reversed ? 'bg-danger/14 text-danger' : 'bg-accent/14 text-accent'}`}>
@@ -214,7 +215,7 @@ export function ErrorState({ error, message, onRetry }: { error?: unknown; messa
   return (
     <div className="card border-flare/40 bg-flare/8 px-4 py-4 text-center" role="alert">
       <p className="text-sm text-text">{text}</p>
-      {onRetry && <div className="mt-3 flex justify-center"><Button variant="ghost" onClick={onRetry}>Qayta urinish</Button></div>}
+      {onRetry && <div className="mt-3 flex justify-center"><Button variant="ghost" onClick={onRetry}>{t('Qayta urinish')}</Button></div>}
     </div>
   )
 }
@@ -226,7 +227,7 @@ export function HeroAmount({ minor, tone = 'text' }: { minor: string; tone?: 'ac
   return (
     <p className="flex flex-wrap items-baseline gap-x-2">
       <span className={`num leading-none ${heroSize(text)} ${color}`}>{text}</span>
-      <span className="text-sm font-semibold text-hint">so‘m</span>
+      <span className="text-sm font-semibold text-hint">{t('so‘m')}</span>
     </p>
   )
 }
@@ -249,7 +250,7 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 /** "Show more" control for paged lists. */
 export function LoadMore({ hasMore, loading, onClick }: { hasMore?: boolean; loading?: boolean; onClick: () => void }) {
   if (!hasMore) return null
-  return <Button variant="ghost" full loading={loading} onClick={onClick}>Yana ko‘rsatish</Button>
+  return <Button variant="ghost" full loading={loading} onClick={onClick}>{t('Yana ko‘rsatish')}</Button>
 }
 
 /** Bottom-sheet confirmation for destructive or irreversible actions. */
@@ -264,7 +265,7 @@ export function ConfirmSheet({ open, title, body, confirmLabel, onConfirm, onClo
         {children}
         {error ? <ErrorState error={error} /> : null}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="ghost" full onClick={onClose}>Ortga</Button>
+          <Button variant="ghost" full onClick={onClose}>{t('Ortga')}</Button>
           <Button variant="danger" full loading={loading} disabled={disabled} onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>
@@ -273,7 +274,7 @@ export function ConfirmSheet({ open, title, body, confirmLabel, onConfirm, onClo
 }
 
 export function Money({ value, className = '' }: { value: string; className?: string }) {
-  return <span className={className}>{formatSom(value)} so‘m</span>
+  return <span className={className}>{formatSom(value)} {t('so‘m')}</span>
 }
 
 export function Chip({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'danger' | 'success' | 'warning' }) {
@@ -327,7 +328,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
-        aria-label="Qidirish"
+        aria-label={t('Qidirish')}
         className="min-w-0 flex-1 bg-transparent text-[0.95rem] text-text outline-none placeholder:text-[#5d6570]"
       />
     </label>

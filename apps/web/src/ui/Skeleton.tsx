@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { t } from '../lib/i18n.ts'
 
 // Shape-matched placeholders so screens don't jump when data arrives.
 export function Skeleton({ className = '' }: { className?: string }) {
@@ -8,7 +9,7 @@ export function Skeleton({ className = '' }: { className?: string }) {
 /** Rows shaped like the app's avatar + two lines + trailing amount cards. */
 export function ListSkeleton({ rows = 4, avatar = true }: { rows?: number; avatar?: boolean }) {
   return (
-    <div className="space-y-2" role="status" aria-label="Yuklanmoqda">
+    <div className="space-y-2" role="status" aria-label={t('Yuklanmoqda')}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="card flex items-center gap-3 px-3 py-2.5" style={{ opacity: 1 - i * 0.16 }}>
           {avatar && <Skeleton className="h-[42px] w-[42px] flex-none rounded-[13px]" />}
@@ -25,7 +26,7 @@ export function ListSkeleton({ rows = 4, avatar = true }: { rows?: number; avata
 
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <div className="safe-top min-h-full" role="status" aria-label="Yuklanmoqda">
+    <div className="safe-top min-h-full" role="status" aria-label={t('Yuklanmoqda')}>
       <div className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">{children}</div>
     </div>
   )

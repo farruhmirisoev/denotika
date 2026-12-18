@@ -204,8 +204,10 @@ export class MockApi {
     return [...this.requests].reverse().find(r => r.method === method && (typeof path === 'string' ? r.path === path : path.test(r.path)))
   }
 
+  /** The language the user picked (app_users.language). */
+  language: string | null = null
   private session() {
-    const base = { token: 'test-session-token', user_id: uuid(900), session_id: uuid(901), first_name: 'Sardor', phone: '+998900000000' }
+    const base = { token: 'test-session-token', user_id: uuid(900), session_id: uuid(901), first_name: 'Sardor', phone: '+998900000000', language: this.language }
     if (this.scenario === 'contact_required' && this.linkStatus !== 'active') return { ...base, status: 'contact_required', contexts: [], phone: null }
     if (this.scenario === 'parent') return { ...base, status: 'active', contexts: [], first_name: 'Nodira' }
     if (this.scenario === 'onboarding' && !this.onboarded) return { ...base, status: 'active', contexts: [] }
@@ -243,6 +245,7 @@ export class MockApi {
 
     switch (key) {
       case 'POST /auth/session': return ok(this.session())
+      case 'PUT /me/language': this.language = String(body?.language); return ok({ ok: true })
       case 'DELETE /auth/session': return ok({})
       case 'GET /auth/link-status': return ok({ status: this.linkStatus, phone: this.linkStatus === 'active' ? '+998900000000' : null })
       case 'PATCH /profile': {
@@ -487,18 +490,18 @@ export class MockApi {
     return fail(404, 'NOT_MOCKED', `e2e mock has no route for ${key}`)
   }
 
-  async install(page: Page, { telegram = true }: { telegram?: boolean } = {}) {
+  async install(page: Page, { telegram = true, telegramLanguage = 'uz' }: { telegram?: boolean; telegramLanguage?: string } = {}) {
     // Keep runs hermetic: no Telegram SDK or font downloads.
     await page.route('https://telegram.org/**', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }))
     await page.route(/fonts\.(googleapis|gstatic)\.com/, route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }))
     if (telegram) {
-      await page.addInitScript(() => {
+      await page.addInitScript((languageCode: string) => {
         const calls: [string, ...unknown[]][] = []
         const rec = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]) }
         ;(window as unknown as { __tg: unknown }).__tg = { calls }
         ;(window as unknown as { Telegram: unknown }).Telegram = { WebApp: {
           initData: 'query_id=e2e&user=%7B%22id%22%3A1%7D&auth_date=1&hash=e2e',
-          initDataUnsafe: { user: { id: 1, first_name: 'Sardor' } },
+          initDataUnsafe: { user: { id: 1, first_name: 'Sardor', language_code: languageCode } },
           colorScheme: 'dark', themeParams: {},
           ready: rec('ready'), expand: rec('expand'), close: rec('close'),
           isVersionAtLeast: () => true,
@@ -510,7 +513,7 @@ export class MockApi {
           // Telegram's phone popup: answers with window.__contactAnswer (default: shared).
           requestContact: (callback: (shared: boolean) => void) => { calls.push(['requestContact']); callback((window as unknown as { __contactAnswer?: boolean }).__contactAnswer ?? true) },
         } }
-      })
+      }, telegramLanguage)
     }
     await page.route('**/api/v1/**', async (route: Route) => {
       const request = route.request()
@@ -531,14 +534,15 @@ export async function telegramCalls(page: Page): Promise<[string, ...unknown[]][
   return page.evaluate(() => (window as unknown as { __tg: { calls: [string, ...unknown[]][] } }).__tg.calls)
 }
 
-type Fixtures = { api: MockApi; scenario: Scenario; telegram: boolean }
+type Fixtures = { api: MockApi; scenario: Scenario; telegram: boolean; telegramLanguage: string }
 
 export const test = base.extend<Fixtures>({
   scenario: ['coach', { option: true }],
   telegram: [true, { option: true }],
-  api: [async ({ page, scenario, telegram }, use) => {
+  telegramLanguage: ['uz', { option: true }],
+  api: [async ({ page, scenario, telegram, telegramLanguage }, use) => {
     const api = new MockApi(scenario)
-    await api.install(page, { telegram })
+    await api.install(page, { telegram, telegramLanguage })
     await use(api)
     // Every endpoint the UI touched must be a real, mocked API route.
     expect(api.unmocked, 'UI called endpoints the e2e mock does not know').toEqual([])

@@ -56,6 +56,8 @@ if (mode === 'reset') process.exit(supa(['db', 'reset'], { stdio: 'inherit' }).s
 
 console.log('Starting local Supabase…')
 if (supa(['start'], { stdio: 'inherit' }).status !== 0) process.exit(1)
+// `start` keeps an existing database as it was; add migrations written since.
+if (supa(['migration', 'up'], { stdio: 'inherit' }).status !== 0) process.exit(1)
 const status = Object.fromEntries(supa(['status', '-o', 'env']).stdout.split('\n')
   .map(line => line.match(/^([A-Z_]+)="?(.*?)"?$/)).filter(Boolean).map(m => [m[1], m[2]]))
 const apiUrl = status.API_URL ?? 'http://127.0.0.1:54421'

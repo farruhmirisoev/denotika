@@ -5,6 +5,7 @@ import type { Group, Plan } from '@denotika/contracts'
 import { fetchAll } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Card, Chip, SectionTitle } from '../ui.tsx'
+import { t } from '../lib/i18n.ts'
 
 // Dashboard card for a new coach: the four things to set up, in order, each
 // ticked off as it is done. Disappears once all four are done.
@@ -18,18 +19,18 @@ export function FirstSteps({ studentCount }: { studentCount: number }) {
   const groupList = groups.data.data
   const unscheduled = groupList.find(group => !group.schedule?.length)
   const steps = [
-    { title: 'Guruh yarating', hint: 'Masalan: U-12 yoki kattalar', to: '/app/groups', done: groupList.length > 0 },
-    { title: 'Dars vaqtini belgilang', hint: 'Davomat shu jadval bo‘yicha olinadi', to: unscheduled ? `/app/groups/${unscheduled.id}` : '/app/groups', done: groupList.some(group => group.schedule?.length) },
-    { title: 'Oylik narxni kiriting', hint: 'To‘lov har oy o‘zi hisoblanadi', to: '/app/plans', done: plans.data.data.length > 0 },
-    { title: 'O‘quvchi qo‘shing', hint: 'Ota-onasi Telegram orqali ulanadi', to: '/app/students', done: studentCount > 0 },
+    { title: t('Guruh yarating'), hint: t('Masalan: U-12 yoki kattalar'), to: '/app/groups', done: groupList.length > 0 },
+    { title: t('Dars vaqtini belgilang'), hint: t('Davomat shu jadval bo‘yicha olinadi'), to: unscheduled ? `/app/groups/${unscheduled.id}` : '/app/groups', done: groupList.some(group => group.schedule?.length) },
+    { title: t('Oylik narxni kiriting'), hint: t('To‘lov har oy o‘zi hisoblanadi'), to: '/app/plans', done: plans.data.data.length > 0 },
+    { title: t('O‘quvchi qo‘shing'), hint: t('Ota-onasi Telegram orqali ulanadi'), to: '/app/students', done: studentCount > 0 },
   ]
   const doneCount = steps.filter(step => step.done).length
   if (doneCount === steps.length) return null
   const next = steps.findIndex(step => !step.done)
 
   return (
-    <section aria-label="Boshlash uchun">
-      <SectionTitle action={<Chip>{doneCount} / {steps.length}</Chip>}>Boshlash uchun</SectionTitle>
+    <section aria-label={t('Boshlash uchun')}>
+      <SectionTitle action={<Chip>{doneCount} / {steps.length}</Chip>}>{t('Boshlash uchun')}</SectionTitle>
       <div className="space-y-2">
         {steps.map((step, index) => (
           <Link key={step.title} to={step.to} className="press block">
@@ -42,7 +43,7 @@ export function FirstSteps({ studentCount }: { studentCount: number }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className={`truncate font-semibold ${step.done ? 'line-through' : ''}`}>{step.title}</p>
-                <p className="truncate text-xs text-hint">{step.done ? 'Bajarildi' : step.hint}</p>
+                <p className="truncate text-xs text-hint">{step.done ? t('Bajarildi') : step.hint}</p>
               </div>
               <ChevronRight size={16} className="shrink-0 text-hint" aria-hidden="true" />
             </Card>

@@ -1,11 +1,12 @@
 import { haptic } from '../lib/telegram.ts'
 import { SEX } from '../lib/students.ts'
+import { t } from '../lib/i18n.ts'
 
 /** Two toggle chips; tapping the chosen one again clears it (sex is optional). */
 export function SexChoice({ value, onChange }: { value: 'male' | 'female' | null; onChange: (value: 'male' | 'female' | null) => void }) {
   return (
-    <div role="group" aria-label="Jinsi">
-      <span className="label">Jinsi</span>
+    <div role="group" aria-label={t('Jinsi')}>
+      <span className="label">{t('Jinsi')}</span>
       <div className="flex gap-2">
         {(['male', 'female'] as const).map(id => (
           <button key={id} type="button" aria-pressed={value === id}

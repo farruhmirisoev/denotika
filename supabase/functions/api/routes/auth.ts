@@ -1,4 +1,4 @@
-import { otpRequestInput, otpVerifyInput } from '@denotika/contracts'
+import { languageInput, otpRequestInput, otpVerifyInput, supportedLanguage } from '@denotika/contracts'
 import { adminDb, rpc } from '../../_shared/database.ts'
 import { ApiError, env, readJson } from '../../_shared/http.ts'
 import { generateOtp, hashSecret, randomToken, sha256 } from '../../_shared/security.ts'
@@ -20,6 +20,7 @@ export async function createSession(ctx: Ctx): Promise<Response> {
   const session = await rpc(adminDb(), 'bootstrap_session', {
     p_telegram: ctx.user.id, p_name: ctx.user.first_name,
     p_token_hash: tokenHash, p_init_hash: initHash, p_auth_date: ctx.authDate,
+    p_language: supportedLanguage(ctx.user.language_code),
   })
   return json({ ...(session as object), token }, ctx, 201)
 }
@@ -33,6 +34,14 @@ export async function deleteSession(ctx: Ctx): Promise<Response> {
 export async function linkStatus(ctx: Ctx): Promise<Response> {
   const session = await resolveSession(ctx)
   return json({ status: session.status, phone: session.phone, contexts: session.contexts }, ctx)
+}
+
+// Works before the phone is confirmed: the language is the first thing asked.
+export async function putLanguage(ctx: Ctx): Promise<Response> {
+  const { language } = languageInput.parse(await readJson(ctx.request))
+  const session = await resolveSession(ctx)
+  await rpc(adminDb(), 'set_language', { p_user: session.user_id, p_language: language })
+  return json({ ok: true }, ctx)
 }
 
 async function requestOtp(ctx: Ctx, phoneRaw: string): Promise<Response> {

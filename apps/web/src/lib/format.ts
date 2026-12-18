@@ -1,7 +1,8 @@
 // Shared, non-component formatting helpers (kept out of component files so
 // react-refresh stays happy).
 
-const MONTHS_SHORT = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek']
+import { language, t } from './i18n.ts'
+import { dateNames } from '../i18n/dates.ts'
 
 export function parseISODate(value: string): { y: number; m: number; d: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
@@ -11,7 +12,7 @@ export function parseISODate(value: string): { y: number; m: number; d: number }
 
 export function formatDateDisplay(value: string): string {
   const parsed = parseISODate(value)
-  return parsed ? `${parsed.d} ${MONTHS_SHORT[parsed.m]} ${parsed.y}` : value
+  return parsed ? `${parsed.d} ${dateNames().short[parsed.m]} ${parsed.y}` : value
 }
 
 // Minor units -> plain som string for editable inputs (parseSom accepts dots).
@@ -22,18 +23,21 @@ export function somInputValue(minor: string): string {
   return fraction ? `${whole}.${String(fraction).padStart(2, '0')}` : String(whole)
 }
 
-/** Timestamp -> "12 Dek 2026" (or "12 Dek, 14:05" with time) in local time.
- * Intl's Uzbek month names are unreliable across Telegram WebViews. */
+/** Timestamp -> "12 Dek 2026" (or "12 Dek, 14:05" with time) in local time. */
 export function formatInstant(iso: string, withTime = false): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
-  const day = `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`
+  const day = `${date.getDate()} ${dateNames().short[date.getMonth()]}`
   if (!withTime) return `${day} ${date.getFullYear()}`
   const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
   return date.getFullYear() === new Date().getFullYear() ? `${day}, ${time}` : `${day} ${date.getFullYear()}, ${time}`
 }
 
-export const COLLECTION_KINDS: Record<string, string> = { tournament: 'Turnir', exam: 'Imtihon', other: 'Boshqa' }
+export const COLLECTION_KINDS: Record<string, string> = {
+  get tournament() { return t('Turnir') },
+  get exam() { return t('Imtihon') },
+  get other() { return t('Boshqa') },
+}
 
 /** Today's calendar date (YYYY-MM-DD) in the device's local time. */
 export function todayISO(): string {
@@ -60,12 +64,10 @@ export function formatPhone(value: string | null | undefined): string {
   return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : value
 }
 
-const MONTHS_LONG = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
-
 /** "2026-12" -> { label: "Dekabr 2026", from, to } as local-midnight instants. */
 export function monthRange(month: string): { label: string; from: string; to: string } {
   const [y, m] = month.split('-').map(Number)
-  return { label: `${MONTHS_LONG[m - 1]} ${y}`, from: new Date(y, m - 1, 1).toISOString(), to: new Date(y, m, 1).toISOString() }
+  return { label: `${dateNames().long[m - 1]} ${y}`, from: new Date(y, m - 1, 1).toISOString(), to: new Date(y, m, 1).toISOString() }
 }
 export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split('-').map(Number)
@@ -74,17 +76,18 @@ export function shiftMonth(month: string, delta: number): string {
 }
 export function currentMonth(): string { return todayISO().slice(0, 7) }
 
-const WEEKDAYS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba']
 /** Day heading for grouped lists: "Bugun", "Kecha" or "12 Dek, payshanba". */
 export function dayHeading(iso: string): string {
   const date = new Date(iso)
   const today = new Date()
   const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const diff = Math.round((start(today) - start(date)) / 86_400_000)
-  if (diff === 0) return 'Bugun'
-  if (diff === 1) return 'Kecha'
-  const base = `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`
-  return `${date.getFullYear() === today.getFullYear() ? base : `${base} ${date.getFullYear()}`}, ${WEEKDAYS[date.getDay()]}`
+  if (diff === 0) return t('Bugun')
+  if (diff === 1) return t('Kecha')
+  const name = dateNames().days[(date.getDay() + 6) % 7]
+  const weekday = language() === 'en' ? name : name.toLowerCase()
+  const base = `${date.getDate()} ${dateNames().short[date.getMonth()]}`
+  return `${date.getFullYear() === today.getFullYear() ? base : `${base} ${date.getFullYear()}`}, ${weekday}`
 }
 export function dayKey(iso: string): string {
   const d = new Date(iso)
@@ -94,7 +97,11 @@ export function timeOf(iso: string): string {
   const d = new Date(iso)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-export const RELATIONSHIPS: Record<string, string> = { mother: 'Ona', father: 'Ota', guardian: 'Vasiy' }
+export const RELATIONSHIPS: Record<string, string> = {
+  get mother() { return t('Ona') },
+  get father() { return t('Ota') },
+  get guardian() { return t('Vasiy') },
+}
 
 /** "Kurash · Samarqand", or '' when the coach has not filled these in. */
 export function coachDetails(coach: { sport?: string; city?: string }): string {
@@ -105,7 +112,7 @@ export function coachDetails(coach: { sport?: string; city?: string }): string {
 export function groupSeats(count: number, capacity?: number | null): { label: string; free: number; full: boolean } | null {
   if (!capacity) return null
   const free = capacity - count
-  return { free, full: free <= 0, label: free > 0 ? `${count} / ${capacity} · ${free} bo‘sh o‘rin` : free === 0 ? `${count} / ${capacity} · to‘lgan` : `${count} / ${capacity} · ${-free} ortiqcha` }
+  return { free, full: free <= 0, label: `${count} / ${capacity} · ${free > 0 ? t('{n} bo‘sh o‘rin', { n: free }) : free === 0 ? t('to‘lgan') : t('{n} ortiqcha', { n: -free })}` }
 }
 
 /** Places field: empty means no limit. Returns undefined when the text is not a valid number. */

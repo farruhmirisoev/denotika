@@ -7,6 +7,7 @@ import { useAuth } from '../session.tsx'
 import { Button, Card, ErrorState, Eyebrow } from '../ui.tsx'
 import { todayISO } from '../lib/format.ts'
 import { useOpenLesson } from '../lib/useOpenLesson.ts'
+import { t } from '../lib/i18n.ts'
 
 /** Bosh: today's next lesson with a one-tap way into its attendance. Hidden on days without lessons. */
 export function TodayCard() {
@@ -26,8 +27,8 @@ export function TodayCard() {
         <Card className="flex items-center gap-3">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-text"><CalendarCheck size={18} aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">Bugungi davomat belgilandi</p>
-            <p className="text-xs text-hint">{lessons.length} ta dars · jadvalni ochish</p>
+            <p className="font-semibold">{t('Bugungi davomat belgilandi')}</p>
+            <p className="text-xs text-hint">{t('{n} ta dars · jadvalni ochish', { n: lessons.length })}</p>
           </div>
           <ChevronRight size={16} className="shrink-0 text-hint" aria-hidden="true" />
         </Card>
@@ -37,18 +38,18 @@ export function TodayCard() {
   return (
     <Card className="space-y-3 p-4">
       <div className="flex items-center justify-between gap-2">
-        <Eyebrow>Bugun · keyingi dars</Eyebrow>
-        {more > 0 && <Link to="/app/schedule" className="text-xs font-semibold text-accent">yana {more} ta dars</Link>}
+        <Eyebrow>{t('Bugun · keyingi dars')}</Eyebrow>
+        {more > 0 && <Link to="/app/schedule" className="text-xs font-semibold text-accent">{t('yana {n} ta dars', { n: more })}</Link>}
       </div>
       <div className="flex items-baseline gap-3">
         <p className="num text-[1.6rem] leading-none">{next.starts_at}</p>
         <div className="min-w-0">
           <p className="truncate font-semibold">{next.group_name}</p>
-          <p className="text-xs text-hint">{next.starts_at}–{next.ends_at} · {next.student_count} o‘quvchi</p>
+          <p className="text-xs text-hint">{next.starts_at}–{next.ends_at} · {t('{n} o‘quvchi', { n: next.student_count })}</p>
         </div>
       </div>
       {error ? <ErrorState error={error} /> : null}
-      <Button full loading={busy(next)} onClick={() => void open(next)}><CalendarCheck size={18} aria-hidden="true" />Davomatni belgilash</Button>
+      <Button full loading={busy(next)} onClick={() => void open(next)}><CalendarCheck size={18} className="shrink-0" aria-hidden="true" />{t('Davomatni belgilash')}</Button>
     </Card>
   )
 }

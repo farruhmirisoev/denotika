@@ -7,10 +7,12 @@ import { applyTheme, haptic, onThemeChanged } from './lib/telegram.ts'
 import { Button, Card, Logo, ScreenSkeleton, Splash, Wordmark } from './ui.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
 import { useRealtimeSync } from './lib/realtime.ts'
+import { t, useLanguage, type Key } from './lib/i18n.ts'
 
 // Route-level code splitting: the coach lands on the Dashboard (kept in the
 // entry chunk); every other screen loads on first visit.
 const Verify = lazy(() => import('./screens/Verify.tsx').then(m => ({ default: m.Verify })))
+const LanguagePicker = lazy(() => import('./screens/LanguagePicker.tsx').then(m => ({ default: m.LanguagePicker })))
 const Onboarding = lazy(() => import('./screens/Onboarding.tsx').then(m => ({ default: m.Onboarding })))
 const ContextPicker = lazy(() => import('./screens/ContextPicker.tsx').then(m => ({ default: m.ContextPicker })))
 const Students = lazy(() => import('./screens/Students.tsx').then(m => ({ default: m.Students })))
@@ -45,7 +47,7 @@ function NotTelegram() {
       <Wordmark className="text-[1.8rem]" />
       <Card className="max-w-sm">
         <p className="text-sm text-hint">
-          Bu ilova Telegram ichida ishlaydi. Davom etish uchun uni Telegram orqali oching.
+          {t('Bu ilova Telegram ichida ishlaydi. Davom etish uchun uni Telegram orqali oching.')}
         </p>
       </Card>
     </div>
@@ -54,8 +56,8 @@ function NotTelegram() {
 
 // `match` lists the path prefixes that light a tab up: the Ko‘proq tab stays
 // active inside the sections it opens (Yig‘imlar, Eslatmalar, Guruhlar, Rejalar).
-const tabs = [
-  { to: '/app', label: 'Bosh', icon: Home, match: [] as string[] },
+const tabs: { to: string; label: Key; icon: typeof Home; match: string[] }[] = [
+  { to: '/app', label: 'Bosh', icon: Home, match: [] },
   { to: '/app/students', label: 'O‘quvchilar', icon: Users, match: ['/app/students', '/app/student-stats'] },
   { to: '/app/schedule', label: 'Jadval', icon: CalendarDays, match: ['/app/schedule', '/app/lessons'] },
   { to: '/app/payments', label: 'To‘lovlar', icon: Wallet, match: ['/app/payments'] },
@@ -75,7 +77,7 @@ function CoachShell() {
       <Suspense fallback={<ScreenSkeleton />}>
         <Outlet />
       </Suspense>
-      <nav className="fixed inset-x-0 bottom-0 z-10 px-4 pb-[max(env(safe-area-inset-bottom),16px)]" aria-label="Asosiy bo‘limlar">
+      <nav className="fixed inset-x-0 bottom-0 z-10 px-4 pb-[max(env(safe-area-inset-bottom),16px)]" aria-label={t('Asosiy bo‘limlar')}>
         <div className="mx-auto flex max-w-md items-center justify-between gap-0.5 rounded-[24px] border border-border-strong bg-surface/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           {tabs.map(tab => {
             const Icon = tab.icon
@@ -84,13 +86,13 @@ function CoachShell() {
               <Link
                 key={tab.to}
                 to={tab.to}
-                aria-label={tab.label}
+                aria-label={t(tab.label)}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => haptic('selection')}
                 className={`press flex min-h-12 items-center justify-center gap-1.5 rounded-[18px] text-[0.8rem] font-bold transition-[background-color,color,flex-grow] duration-300 ${isActive ? 'flex-[2.5] bg-accent px-2.5 text-accent-text' : 'flex-1 text-hint'}`}
               >
                 <Icon size={isActive ? 18 : 21} strokeWidth={isActive ? 2.5 : 2} aria-hidden="true" />
-                {isActive && <span className="truncate">{tab.label}</span>}
+                {isActive && <span className="truncate">{t(tab.label)}</span>}
               </Link>
             )
           })}
@@ -105,10 +107,10 @@ function StartError() {
     <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 text-center">
       <Logo size={72} />
       <div className="space-y-2">
-        <p className="display text-xl">Ulanib bo‘lmadi</p>
-        <p className="mx-auto max-w-xs text-sm text-hint">Internet aloqasini tekshiring va qayta urinib ko‘ring.</p>
+        <p className="display text-xl">{t('Ulanib bo‘lmadi')}</p>
+        <p className="mx-auto max-w-xs text-sm text-hint">{t('Internet aloqasini tekshiring va qayta urinib ko‘ring.')}</p>
       </div>
-      <Button onClick={() => window.location.reload()}>Qayta urinish</Button>
+      <Button onClick={() => window.location.reload()}>{t('Qayta urinish')}</Button>
     </div>
   )
 }
@@ -122,6 +124,8 @@ function Gate() {
       return <Splash />
     case 'error':
       return <StartError />
+    case 'language':
+      return <LanguagePicker />
     case 'contact_required':
       return <Verify />
     case 'onboarding':
@@ -168,14 +172,21 @@ function Root() {
   return <Gate />
 }
 
+/** Remounts every screen when the language changes, so all text is rendered anew. */
+function Localized() {
+  return (
+    <Suspense key={useLanguage()} fallback={<Splash />}>
+      <Root />
+    </Suspense>
+  )
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={routerBase}>
         <AuthProvider>
-          <Suspense fallback={<Splash />}>
-            <Root />
-          </Suspense>
+          <Localized />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

@@ -1,8 +1,9 @@
 import { classifyTelegramResult, renderTemplate } from './security.ts'
-import { reminderAmount, reminderDate } from '../../../packages/contracts/src/reminder.ts'
+import { localizeTemplate, reminderAmount, reminderDate } from '../../../packages/contracts/src/reminder.ts'
+import { supportedLanguage } from '../../../packages/contracts/src/language.ts'
 export type Job = { id: string; lease_id: string }
 export type Outcome = { status: string; messageId?: number; delay?: number }
-export type Prepared = { ready: false; status: string; delay?: number } | { ready: true; chat_id: string; template: string; variables: Record<string, string>; attempt: number }
+export type Prepared = { ready: false; status: string; delay?: number } | { ready: true; chat_id: string; template: string; variables: Record<string, string>; attempt: number; language?: string; coach_language?: string }
 export type WorkerPort = {
   claim(signal: AbortSignal): Promise<Job[]>
   prepare(job: Job, signal: AbortSignal): Promise<Prepared>
@@ -24,11 +25,16 @@ export async function runBatch(port: WorkerPort): Promise<number> {
       let text: string
       try {
         const variables = { ...prepared.variables }
+        // Our standard text goes out in the parent's language. A coach's own text is
+        // sent as written, with dates in the coach's language to match it.
+        const recipient = supportedLanguage(prepared.language) ?? 'uz'
+        const localized = localizeTemplate(prepared.template, recipient)
+        const language = localized ? recipient : supportedLanguage(prepared.coach_language) ?? 'uz'
         // Human formatting: "1 250 000" and "5-yanvar" rather than raw minor units / ISO dates.
         if (variables.amount_due) variables.amount_due = reminderAmount(variables.amount_due)
-        if (variables.due_date) variables.due_date = reminderDate(variables.due_date)
-        if (variables.lesson_date) variables.lesson_date = reminderDate(variables.lesson_date)
-        text = renderTemplate(prepared.template, variables)
+        if (variables.due_date) variables.due_date = reminderDate(variables.due_date, language)
+        if (variables.lesson_date) variables.lesson_date = reminderDate(variables.lesson_date, language)
+        text = renderTemplate(localized ?? prepared.template, variables)
       } catch {
         await port.finish(job, { status: 'failed' }, signal)
         completed++

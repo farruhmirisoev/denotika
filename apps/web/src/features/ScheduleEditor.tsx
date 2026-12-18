@@ -6,7 +6,8 @@ import { api } from '../lib/api.ts'
 import { useAuth } from '../session.tsx'
 import { Button, Card, ErrorState, Field, SectionTitle, Sheet, Skeleton, TimePicker } from '../ui.tsx'
 import { haptic } from '../lib/telegram.ts'
-import { invalidateSchedule, scheduleSummary, WEEKDAY_SHORT } from '../lib/schedule.ts'
+import { invalidateSchedule, scheduleSummary, weekdayShort } from '../lib/schedule.ts'
+import { t } from '../lib/i18n.ts'
 
 type Draft = { key: number; days: number[]; start: string; end: string }
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
@@ -33,9 +34,9 @@ function Editor({ initial, groupId, onDone }: { initial: ScheduleSlot[]; groupId
   const save = useMutation({
     mutationFn: () => {
       const slots = rows.flatMap(row => row.days.map(weekday => ({ weekday, starts_at: row.start, ends_at: row.end })))
-      if (rows.some(row => row.end <= row.start)) throw new Error('Tugash vaqti boshlanishidan keyin bo‘lsin.')
+      if (rows.some(row => row.end <= row.start)) throw new Error(t('Tugash vaqti boshlanishidan keyin bo‘lsin.'))
       const parsed = scheduleInput.safeParse({ slots })
-      if (!parsed.success) throw new Error('Kunlar va vaqtni tekshiring.')
+      if (!parsed.success) throw new Error(t('Kunlar va vaqtni tekshiring.'))
       return api('PUT', `/groups/${groupId}/schedule`, parsed.data)
     },
     onSuccess: () => {
@@ -52,36 +53,36 @@ function Editor({ initial, groupId, onDone }: { initial: ScheduleSlot[]; groupId
       {rows.map((row, index) => (
         <Card key={row.key} className="space-y-3 p-3">
           <div className="flex items-center justify-between">
-            <p className="section-title">Vaqt {rows.length > 1 ? index + 1 : ''}</p>
+            <p className="section-title">{t('Vaqt')} {rows.length > 1 ? index + 1 : ''}</p>
             {rows.length > 1 && (
-              <button type="button" aria-label="Vaqtni o‘chirish" className="press inline-flex h-9 w-9 items-center justify-center rounded-xl text-hint" onClick={() => setRows(prev => prev.filter(item => item.key !== row.key))}>
+              <button type="button" aria-label={t('Vaqtni o‘chirish')} className="press inline-flex h-9 w-9 items-center justify-center rounded-xl text-hint" onClick={() => setRows(prev => prev.filter(item => item.key !== row.key))}>
                 <Trash2 size={16} aria-hidden="true" />
               </button>
             )}
           </div>
-          <div className="grid grid-cols-7 gap-1" role="group" aria-label="Hafta kunlari">
+          <div className="grid grid-cols-7 gap-1" role="group" aria-label={t('Hafta kunlari')}>
             {DAYS.map(day => {
               const on = row.days.includes(day)
               return (
                 <button key={day} type="button" aria-pressed={on} onClick={() => toggleDay(row, day)}
                   className={`press min-h-10 rounded-xl text-[0.78rem] font-bold transition-colors ${on ? 'bg-accent text-accent-text' : 'border border-border-strong text-hint'}`}>
-                  {WEEKDAY_SHORT[day]}
+                  {weekdayShort(day)}
                 </button>
               )
             })}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Boshlanishi"><TimePicker value={row.start} onChange={value => update(row.key, { start: value })} title="Boshlanish vaqti" /></Field>
-            <Field label="Tugashi"><TimePicker value={row.end} onChange={value => update(row.key, { end: value })} title="Tugash vaqti" /></Field>
+            <Field label={t('Boshlanishi')}><TimePicker value={row.start} onChange={value => update(row.key, { start: value })} title={t('Boshlanish vaqti')} /></Field>
+            <Field label={t('Tugashi')}><TimePicker value={row.end} onChange={value => update(row.key, { end: value })} title={t('Tugash vaqti')} /></Field>
           </div>
         </Card>
       ))}
       <Button variant="ghost" full onClick={() => setRows(prev => [...prev, { key: Date.now(), days: [], start: '18:00', end: '19:30' }])}>
-        <Plus size={16} aria-hidden="true" /> Boshqa vaqt qo‘shish
+        <Plus size={16} aria-hidden="true" /> {t('Boshqa vaqt qo‘shish')}
       </Button>
-      <p className="text-xs text-hint">O‘zgarish bugundan kuchga kiradi. O‘tgan darslar va ularning davomati saqlanib qoladi.</p>
+      <p className="text-xs text-hint">{t('O‘zgarish bugundan kuchga kiradi. O‘tgan darslar va ularning davomati saqlanib qoladi.')}</p>
       {save.isError ? <ErrorState error={save.error} /> : null}
-      <Button full loading={save.isPending} onClick={() => save.mutate()}>Jadvalni saqlash</Button>
+      <Button full loading={save.isPending} onClick={() => save.mutate()}>{t('Jadvalni saqlash')}</Button>
     </div>
   )
 }
@@ -96,7 +97,7 @@ export function GroupSchedule({ groupId }: { groupId: string }) {
 
   return (
     <section>
-      <SectionTitle action={slots.length > 0 ? <Button variant="ghost" onClick={() => setEditing(true)}>Tahrirlash</Button> : undefined}>Dars jadvali</SectionTitle>
+      <SectionTitle action={slots.length > 0 ? <Button variant="ghost" onClick={() => setEditing(true)}>{t('Tahrirlash')}</Button> : undefined}>{t('Dars jadvali')}</SectionTitle>
       {schedule.isPending ? <Skeleton className="h-16 w-full" /> : schedule.isError ? (
         <ErrorState error={schedule.error} onRetry={() => void schedule.refetch()} />
       ) : slots.length === 0 ? (
@@ -104,8 +105,8 @@ export function GroupSchedule({ groupId }: { groupId: string }) {
           <Card className="flex items-center gap-3 border-dashed">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-text"><CalendarDays size={18} aria-hidden="true" /></span>
             <div className="min-w-0">
-              <p className="font-semibold">Jadval qo‘shish</p>
-              <p className="text-xs text-hint">Haftaning qaysi kunlari va soat nechada dars bo‘lishini belgilang.</p>
+              <p className="font-semibold">{t('Jadval qo‘shish')}</p>
+              <p className="text-xs text-hint">{t('Haftaning qaysi kunlari va soat nechada dars bo‘lishini belgilang.')}</p>
             </div>
           </Card>
         </button>
@@ -116,7 +117,7 @@ export function GroupSchedule({ groupId }: { groupId: string }) {
           ))}
         </Card>
       )}
-      <Sheet open={editing} onClose={() => setEditing(false)} title="Dars jadvali">
+      <Sheet open={editing} onClose={() => setEditing(false)} title={t('Dars jadvali')}>
         {editing && <Editor initial={slots} groupId={groupId} onDone={() => setEditing(false)} />}
       </Sheet>
     </section>
