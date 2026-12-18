@@ -53,6 +53,18 @@ test.describe('Telegram in a language we do not speak', () => {
   })
 })
 
+for (const [code, share] of [['ru', 'Поделиться номером'], ['en', 'Share my number']] as const) {
+  test.describe(`first page in ${code}`, () => {
+    test.use({ telegramLanguage: code, scenario: 'contact_required', viewport: { width: 320, height: 568 } })
+    test('is translated and keeps the button in reach', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.getByRole('button', { name: share })).toBeInViewport({ ratio: 1 })
+      expect(await overflow(page)).toEqual([])
+      expect((await page.locator('body').innerText()).split('\n').filter(text => UZBEK.test(text))).toEqual([])
+    })
+  })
+}
+
 test('coach switches the language in Profil', async ({ page, api }) => {
   await page.goto('/app/more')
   await page.getByRole('button', { name: 'Profilni tahrirlash' }).click()

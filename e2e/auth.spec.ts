@@ -14,13 +14,38 @@ test.describe('contact verification', () => {
   test.use({ scenario: 'contact_required' })
   test('shares the phone from inside the app, then enters once the bot confirms it', async ({ page, api }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Tasdiqlash' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Denotika' })).toBeVisible()
+    await expect(page.getByText('Xush kelibsiz, Ustoz!')).toBeVisible()
     await page.getByRole('button', { name: 'Raqamni ulashish' }).click()
     expect(await telegramCalls(page)).toContainEqual(['requestContact'])
     await expect(page.getByRole('status')).toContainText('Raqam tasdiqlanmoqda')
 
     api.linkStatus = 'active' // the bot webhook recorded the shared contact
     await expect(page.getByText('Sardor Karimov')).toBeVisible({ timeout: 10_000 })
+  })
+  test('shows what the app does, with the button in reach on a small phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/')
+    const tour = page.getByRole('region', { name: 'Ilova imkoniyatlari' })
+    await expect(tour.getByRole('heading', { name: 'Davomat' })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Raqamni ulashish' })).toBeInViewport({ ratio: 1 })
+    await tour.getByRole('button', { name: 'Yig‘imlar' }).click()
+    await expect(tour.getByRole('heading', { name: 'Yig‘imlar' })).toBeInViewport()
+    await expect(tour.getByRole('button', { name: 'Yig‘imlar' })).toHaveAttribute('aria-current', 'true')
+  })
+  test('turns the tour by itself until it is touched', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.clock.install()
+    await page.goto('/')
+    const tour = page.getByRole('region', { name: 'Ilova imkoniyatlari' })
+    const dot = (name: string) => tour.getByRole('button', { name })
+    await expect(dot('Davomat')).toHaveAttribute('aria-current', 'true')
+    await page.clock.runFor(5000)
+    await expect(dot('To‘lovlar')).toHaveAttribute('aria-current', 'true')
+    await dot('Jadval').click()
+    await expect(dot('Jadval')).toHaveAttribute('aria-current', 'true')
+    await page.clock.runFor(10_000)
+    await expect(dot('Jadval')).toHaveAttribute('aria-current', 'true')
   })
   test('asks again when the popup is dismissed, and falls back to the bot chat on old clients', async ({ page }) => {
     await page.addInitScript(() => { (window as unknown as { __contactAnswer: boolean }).__contactAnswer = false })
@@ -39,7 +64,7 @@ test.describe('onboarding', () => {
   test.use({ scenario: 'onboarding' })
   test('signs up with the Telegram name in one tap', async ({ page, api }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Xush kelibsiz' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bir qadam qoldi' })).toBeVisible()
     await expect(page.getByLabel('Ismingiz')).toHaveValue('Sardor')
     await expect(page.getByPlaceholder('Toshkent')).toHaveCount(0)
     await page.getByLabel('Ismingiz').fill('Sardor Karimov')
@@ -49,11 +74,10 @@ test.describe('onboarding', () => {
     expect(api.last('PATCH', '/profile')?.body).toEqual({ full_name: 'Sardor Karimov', timezone: 'Asia/Tashkent' })
   })
 
-  test('explains the app and lists first steps on an empty dashboard', async ({ page, api }) => {
+  test('lists first steps on an empty dashboard', async ({ page, api }) => {
     api.blank = true
     api.students = []
     await page.goto('/')
-    await expect(page.getByText('Oylik to‘lovlar va qarzlar')).toBeVisible()
     await page.getByRole('button', { name: 'Boshlash' }).click()
 
     const steps = page.getByRole('region', { name: 'Boshlash uchun' })

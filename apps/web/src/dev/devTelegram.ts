@@ -14,6 +14,8 @@ const USERS: Record<string, DevUser> = {
   coach: { id: 9000001, first_name: 'Test murabbiy', label: 'Murabbiy', hint: 'Guruhlar, o‘quvchilar, to‘lovlar, darslar' },
   parent: { id: 9000002, first_name: 'Test ota-ona', label: 'Ota-ona', hint: 'Ikki farzand: Jasur va Dilnoza' },
   new: { id: 9000003, first_name: 'Yangi foydalanuvchi', label: 'Yangi foydalanuvchi', hint: 'Ro‘yxatdan o‘tishni sinash' },
+  // Not in the seed, so the phone is never confirmed: always lands on the first page.
+  first: { id: 9000004, first_name: 'Mehmon', label: 'Birinchi kirish', hint: 'Ilova bilan tanishuv va raqam so‘rash sahifasi' },
 }
 const STORE = 'denotika-dev-as'
 const LANGUAGE_STORE = 'denotika-dev-lang'
@@ -82,7 +84,7 @@ function devBar(user: DevUser, back: { visible: boolean; handlers: Set<() => voi
 
 export async function installDevTelegram(token: string): Promise<void> {
   const url = new URL(location.href)
-  // ?dev_as=coach|parent|new skips the picker; ?startapp=<token> mimics an invite link.
+  // ?dev_as=coach|parent|new|first skips the picker; ?startapp=<token> mimics an invite link.
   let who = url.searchParams.get('dev_as') ?? sessionStorage.getItem(STORE) ?? ''
   if (!(who in USERS)) who = await pickUser()
   sessionStorage.setItem(STORE, who)
