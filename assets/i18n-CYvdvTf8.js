@@ -1,0 +1,1 @@
+export{i as startLanguage}from"./i18n-BrULW5H5.js";
