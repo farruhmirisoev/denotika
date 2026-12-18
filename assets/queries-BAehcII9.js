@@ -1,0 +1,1 @@
+function e(e,t){for(let n of[`charges`,`collections`,`collection`,`student`,`payments`,`payment-totals`,`dashboard`,`debtors`,`students`])e.invalidateQueries({queryKey:[n,t]})}export{e as t};
