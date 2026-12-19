@@ -1,6 +1,6 @@
 import { test as base, expect, type Page, type Route } from '@playwright/test'
 
-// In-memory stand-in for the Denotika API (functions/v1/api) and the Telegram
+// In-memory stand-in for the Denotica API (functions/v1/api) and the Telegram
 // WebApp SDK. State is per test; every request is recorded so specs can assert
 // on exact payloads (minor units as decimal strings, idempotency keys, …).
 

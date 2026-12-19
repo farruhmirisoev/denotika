@@ -113,7 +113,6 @@ export const en: Dictionary = {
   'Raqam ulashilmadi. Davom etish uchun qayta urinib ko‘ring.': 'The number was not shared. Try again to continue.',
   'Raqamni ulashish': 'Share my number',
   'Xush kelibsiz, Ustoz!': 'Welcome, Coach!',
-  'Sport murabbiylari uchun ilova': 'The app for sports coaches',
   'Ilova imkoniyatlari': 'What the app does',
   'Har darsda kim kelganini belgilaysiz': 'Mark who came to each class',
   'Kim to‘lagan, kim qarzdor — darrov ko‘rinadi': 'See at once who has paid and who owes',

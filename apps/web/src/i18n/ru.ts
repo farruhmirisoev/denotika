@@ -117,7 +117,6 @@ export const ru = {
   'Raqam ulashilmadi. Davom etish uchun qayta urinib ko‘ring.': 'Номер не отправлен. Попробуйте ещё раз, чтобы продолжить.',
   'Raqamni ulashish': 'Поделиться номером',
   'Xush kelibsiz, Ustoz!': 'Добро пожаловать, Тренер!',
-  'Sport murabbiylari uchun ilova': 'Приложение для тренеров',
   'Ilova imkoniyatlari': 'Возможности приложения',
   'Har darsda kim kelganini belgilaysiz': 'На каждом занятии отмечаете, кто пришёл',
   'Kim to‘lagan, kim qarzdor — darrov ko‘rinadi': 'Сразу видно, кто оплатил, а кто должен',

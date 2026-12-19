@@ -69,7 +69,7 @@ Deno.test('avatar uploads are identified by magic bytes and stored under version
 Deno.test('bot replies: one /start message, parent linking in the chat', () => {
   const app = 'https://app.example/denotika/'
   const start = botReply({ text: '/start', contact: false, invite: false }, { ok: true, verified: false }, app)!
-  assert.match(start.text, /Denotika/)
+  assert.match(start.text, /Denotica/)
   assert.deepEqual(start.reply_markup, { inline_keyboard: [[{ text: 'Ilovani ochish', web_app: { url: app } }]] })
   const ask = botReply({ text: '/start abc', contact: false, invite: true }, { ok: true, verified: false }, app)!
   assert.equal((ask.reply_markup as { keyboard: { request_contact: boolean }[][] }).keyboard[0][0].request_contact, true)

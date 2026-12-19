@@ -17,7 +17,7 @@ const MONTHS: Record<Language, string[]> = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 }
 
-// The messages Denotika writes itself. `uz` lists every Uzbek wording that was
+// The messages Denotica writes itself. `uz` lists every Uzbek wording that was
 // ever stored (the first is current); a template equal to one of these, in any
 // language, goes to each parent in that parent's own language. A text the coach
 // wrote is always sent exactly as written.

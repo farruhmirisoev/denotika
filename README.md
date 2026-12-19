@@ -1,4 +1,4 @@
-# Denotika — Telegram Mini App for sports coaches
+# Denotica — Telegram Mini App for sports coaches
 
 A coaching/billing platform delivered as a Telegram Mini App (React + Vite + TS + Tailwind)
 on a Supabase backend (Postgres, Deno Edge Functions, Cron, Queues via pgmq, private Realtime).

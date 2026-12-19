@@ -1,4 +1,4 @@
-// Denotika mark: a running-track "D" (open at the start line) with two ledger
+// Denotica mark: a running-track "D" (open at the start line) with two ledger
 // bars, leaning forward 9°. `animated` traces the track, slides the bars and
 // runs a pace dot around it (CSS + SMIL; reduced-motion users get it static).
 
@@ -57,7 +57,7 @@ export function LogoTile({ size = 44 }: { size?: number }) {
 }
 
 export function Wordmark({ className = '' }: { className?: string }) {
-  return <span className={`display leading-none ${className}`}>Denotika</span>
+  return <span className={`display leading-none ${className}`}>Denotica</span>
 }
 
 /** Small brand spinner: a runner segment lapping the logo track. Inherits color. */
@@ -86,7 +86,7 @@ export function BrandLoader({ label }: { label?: string }) {
 export function Splash({ label }: { label?: string }) {
   return (
     <div className="relative flex min-h-full flex-col items-center justify-center gap-7 overflow-hidden px-8" role="status" aria-label={label ?? t('Yuklanmoqda')}>
-      <Logo size={132} animated label="Denotika" />
+      <Logo size={132} animated label="Denotica" />
       <div className="flex flex-col items-center gap-2">
         <Wordmark className="text-[2rem]" />
         <span className="text-[0.68rem] font-semibold uppercase tracking-[0.34em] text-hint">{t('Murabbiy uchun')}</span>

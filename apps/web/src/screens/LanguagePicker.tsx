@@ -25,7 +25,7 @@ export function LanguagePicker() {
 
   return (
     <div className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-8 px-4 py-10">
-      <h1 className="flex justify-center"><Logo size={96} animated label="Denotika" /></h1>
+      <h1 className="flex justify-center"><Logo size={96} animated label="Denotica" /></h1>
       <div className="space-y-2.5">
         {OPTIONS.map(option => (
           <button key={option.value} type="button" lang={option.value} disabled={saving} onClick={() => void pick(option.value)} className="press block w-full text-left disabled:opacity-60">

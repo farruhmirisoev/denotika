@@ -43,7 +43,7 @@ const routerBase = (() => {
 function NotTelegram() {
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 text-center">
-      <Logo size={96} animated label="Denotika" />
+      <Logo size={96} animated label="Denotica" />
       <Wordmark className="text-[1.8rem]" />
       <Card className="max-w-sm">
         <p className="text-sm text-hint">

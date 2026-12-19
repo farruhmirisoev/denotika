@@ -30,7 +30,7 @@ const TEXTS: Record<Language, Texts> = {
   uz: {
     share: 'Telefon raqamni ulashish',
     open: 'Ilovani ochish',
-    about: 'Denotika — murabbiylar uchun to‘lov, davomat va eslatmalar.',
+    about: 'Denotica — murabbiylar uchun to‘lov, davomat va eslatmalar.',
     start: 'Boshlash uchun ilovani oching.',
     help: '/start — ilovani ochish\n/help — yordam\n\nOta-onalar va o‘quvchilar: murabbiy yuborgan havolani oching va telefon raqamingizni ulashing — xabarlar shu chatga keladi.',
     invited: 'Assalomu alaykum! Murabbiy sizni to‘lovlar va davomat haqida xabar olishga taklif qildi.\n\nTasdiqlash uchun pastdagi tugma orqali telefon raqamingizni ulashing.',
@@ -44,7 +44,7 @@ const TEXTS: Record<Language, Texts> = {
   ru: {
     share: 'Поделиться номером',
     open: 'Открыть приложение',
-    about: 'Denotika — оплаты, посещаемость и напоминания для тренеров.',
+    about: 'Denotica — оплаты, посещаемость и напоминания для тренеров.',
     start: 'Чтобы начать, откройте приложение.',
     help: '/start — открыть приложение\n/help — помощь\n\nРодителям и ученикам: откройте ссылку от тренера и поделитесь номером телефона — сообщения будут приходить в этот чат.',
     invited: 'Здравствуйте! Тренер приглашает вас получать сообщения об оплатах и посещаемости.\n\nДля подтверждения поделитесь номером телефона с помощью кнопки ниже.',
@@ -58,7 +58,7 @@ const TEXTS: Record<Language, Texts> = {
   en: {
     share: 'Share phone number',
     open: 'Open the app',
-    about: 'Denotika: payments, attendance and reminders for coaches.',
+    about: 'Denotica: payments, attendance and reminders for coaches.',
     start: 'Open the app to start.',
     help: '/start — open the app\n/help — help\n\nParents and students: open the link from your coach and share your phone number. Messages arrive in this chat.',
     invited: 'Hello! Your coach invites you to get messages about payments and attendance.\n\nTo confirm, share your phone number with the button below.',

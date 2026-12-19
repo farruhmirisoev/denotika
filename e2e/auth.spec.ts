@@ -5,7 +5,7 @@ test.describe('outside Telegram', () => {
   test('asks to open the app in Telegram and calls no API', async ({ page, api }) => {
     await page.goto('/')
     await expect(page.getByText('Bu ilova Telegram ichida ishlaydi', { exact: false })).toBeVisible()
-    await expect(page.getByRole('img', { name: 'Denotika' })).toBeVisible()
+    await expect(page.getByRole('img', { name: 'Denotica' })).toBeVisible()
     expect(api.requests).toEqual([])
   })
 })
@@ -14,8 +14,7 @@ test.describe('contact verification', () => {
   test.use({ scenario: 'contact_required' })
   test('shares the phone from inside the app, then enters once the bot confirms it', async ({ page, api }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Denotika' })).toBeVisible()
-    await expect(page.getByText('Xush kelibsiz, Ustoz!')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Xush kelibsiz, Ustoz!' })).toBeVisible()
     await page.getByRole('button', { name: 'Raqamni ulashish' }).click()
     expect(await telegramCalls(page)).toContainEqual(['requestContact'])
     await expect(page.getByRole('status')).toContainText('Raqam tasdiqlanmoqda')

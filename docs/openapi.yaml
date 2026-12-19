@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Denotika API
+  title: Denotica API
   version: 1.0.0
   description: >
     Telegram Mini App backend for sports coaches. Every request must carry the raw
