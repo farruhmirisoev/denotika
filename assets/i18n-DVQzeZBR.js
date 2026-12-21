@@ -1,0 +1,1 @@
+export{i as startLanguage}from"./i18n-Bol7d-Ph.js";
