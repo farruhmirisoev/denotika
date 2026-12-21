@@ -23,7 +23,6 @@ export const en: Dictionary = {
   'Yoqish': 'Turn on',
   'Yopish': 'Close',
   'Ortga': 'Back',
-  'Ochish': 'Open',
   'Ko‘rish': 'View',
   'Tozalash': 'Clear',
   'Tayyor': 'Done',
@@ -448,6 +447,9 @@ export const en: Dictionary = {
   'Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.': 'Send the link to the parent. After confirming their number in the bot, they see the child’s account and get reminders.',
   'Nusxalash': 'Copy',
   'Nusxalandi': 'Copied',
+  'Yuborish': 'Send',
+  'Assalomu alaykum! To‘lov va davomat xabarlarini olish uchun havolani oching va raqamingizni tasdiqlang:': 'Hello! To get payment and attendance messages, open the link and confirm your number:',
+  'Telegramda {phone} bilan chat ochiladi. Ochilmasa, havolani nusxalab, SMS orqali yuboring.': 'Telegram opens a chat with {phone}. If it doesn’t, copy the link and send it by SMS.',
 
   // Status: pause, stop, restart
   'Qatnashish': 'Training',

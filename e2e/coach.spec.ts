@@ -236,11 +236,15 @@ test('server errors are shown in plain Uzbek, never as codes', async ({ page, ap
   await expect(page.getByText('Sardor Karimov')).toBeVisible()
 })
 
-test('parent invite link opens in Telegram', async ({ page }) => {
+test('parent invite is sent to the chat with their number', async ({ page }) => {
   await page.goto(`/app/students/${JASUR}`)
   await page.getByRole('button', { name: 'Ota-onani botga ulash' }).click()
   const sheet = page.getByRole('dialog', { name: 'Ulash havolasi' })
   await expect(sheet).toContainText('https://t.me/denotika_test_bot?start=inv_e2e')
-  await sheet.getByRole('button', { name: 'Ochish' }).click()
-  expect(await telegramCalls(page)).toContainEqual(['openTelegramLink', 'https://t.me/denotika_test_bot?start=inv_e2e'])
+  await expect(sheet).toContainText('+998 90 123 45 67')
+  await sheet.getByRole('button', { name: 'Yuborish' }).click()
+  const opened = (await telegramCalls(page)).filter(([name]) => name === 'openTelegramLink').map(([, url]) => new URL(String(url)))
+  expect(opened).toHaveLength(1)
+  expect(opened[0].origin + opened[0].pathname).toBe('https://t.me/+998901234567')
+  expect(opened[0].searchParams.get('text')).toMatch(/^Assalomu alaykum!.*\nhttps:\/\/t\.me\/denotika_test_bot\?start=inv_e2e$/)
 })

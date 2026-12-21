@@ -101,6 +101,13 @@ export function openTelegramLink(url: string): void {
   else window.open(url, '_blank', 'noopener')
 }
 
+// Open the chat with the owner of a phone number, saved contact or not, with a
+// message typed in. Telegram itself says so when the number has no account or
+// its owner hides from number search.
+export function writeToPhone(phone: string, text: string): void {
+  openTelegramLink(`https://t.me/+${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`)
+}
+
 export function ready(): void {
   webapp?.ready()
   webapp?.expand()

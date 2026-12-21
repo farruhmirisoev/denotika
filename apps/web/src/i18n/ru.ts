@@ -27,7 +27,6 @@ export const ru = {
   'Yoqish': 'Включить',
   'Yopish': 'Закрыть',
   'Ortga': 'Назад',
-  'Ochish': 'Открыть',
   'Ko‘rish': 'Посмотреть',
   'Tozalash': 'Сбросить',
   'Tayyor': 'Готово',
@@ -452,6 +451,9 @@ export const ru = {
   'Havolani ota-onaga yuboring. Botda o‘z raqamini tasdiqlagach, farzand hisobini ko‘radi va eslatmalar oladi.': 'Отправьте ссылку родителю. Он подтвердит свой номер в боте, увидит счёт ребёнка и будет получать напоминания.',
   'Nusxalash': 'Скопировать',
   'Nusxalandi': 'Скопировано',
+  'Yuborish': 'Отправить',
+  'Assalomu alaykum! To‘lov va davomat xabarlarini olish uchun havolani oching va raqamingizni tasdiqlang:': 'Здравствуйте! Чтобы получать сообщения об оплате и посещаемости, откройте ссылку и подтвердите свой номер:',
+  'Telegramda {phone} bilan chat ochiladi. Ochilmasa, havolani nusxalab, SMS orqali yuboring.': 'В Telegram откроется чат с {phone}. Если не откроется, скопируйте ссылку и отправьте по SMS.',
 
   // Status: pause, stop, restart
   'Qatnashish': 'Занятия',

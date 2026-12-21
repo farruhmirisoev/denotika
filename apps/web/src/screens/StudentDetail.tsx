@@ -20,7 +20,7 @@ import { SEX } from '../lib/students.ts'
 import { Avatar, Button, Card, Chip, ConfirmSheet, DetailSkeleton, Empty, ErrorState, Eyebrow, Field, FilterChips, HeroAmount, Input, ListSkeleton, LoadMore, PaymentStatus, Screen, Segmented, Sheet, Textarea } from '../ui.tsx'
 import { ageFrom, currentMonth, formatDateDisplay, formatInstant, formatPhone, monthRange, normalizePhone, RELATIONSHIPS, shiftMonth, somInputValue, todayISO } from '../lib/format.ts'
 import { ATTENDANCE, longDay, MARK_TONE, rateTone } from '../lib/schedule.ts'
-import { haptic, openTelegramLink } from '../lib/telegram.ts'
+import { haptic, openTelegramLink, writeToPhone } from '../lib/telegram.ts'
 import { useBack } from '../lib/back.ts'
 import { t, tStored, tx } from '../lib/i18n.ts'
 
@@ -128,7 +128,7 @@ export function StudentDetail() {
   const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [method, setMethod] = useState<'cash' | 'card_transfer'>('cash')
   const [error, setError] = useState('')
-  const [invite, setInvite] = useState<{ link: string; role: 'parent' | 'student' } | null>(null)
+  const [invite, setInvite] = useState<{ link: string; role: 'parent' | 'student'; phone: string } | null>(null)
   const [unlinking, setUnlinking] = useState<'parent' | 'student' | null>(null)
   const [copied, setCopied] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
@@ -237,8 +237,9 @@ export function StudentDetail() {
   const createInvite = useMutation({
     mutationFn: (role: 'parent' | 'student') => {
       const s = student.data?.data
-      return api<{ link: string }>('POST', '/invites', { student_id: id, role, expected_phone: role === 'parent' ? s?.parent_phone : s?.phone }, idemKey())
-        .then(result => ({ link: result.link, role }))
+      const phone = (role === 'parent' ? s?.parent_phone : s?.phone) ?? ''
+      return api<{ link: string }>('POST', '/invites', { student_id: id, role, expected_phone: phone }, idemKey())
+        .then(result => ({ link: result.link, role, phone }))
     },
     onSuccess: result => { haptic('success'); setCopied(false); setInvite(result) },
     onError: e => { setError(errorMessage(e)); haptic('error') },
@@ -268,6 +269,12 @@ export function StudentDetail() {
     onError: () => haptic('error'),
   })
 
+
+  const sendLink = () => {
+    if (!invite) return
+    haptic('light')
+    writeToPhone(invite.phone, `${t('Assalomu alaykum! To‘lov va davomat xabarlarini olish uchun havolani oching va raqamingizni tasdiqlang:')}\n${invite.link}`)
+  }
 
   const copyLink = () => {
     if (!invite) return
@@ -697,8 +704,9 @@ export function StudentDetail() {
         <Card className="mt-3 break-all bg-bg p-3 text-xs text-hint">{invite?.link}</Card>
         <div className="mt-3 flex gap-2">
           <Button full variant="ghost" onClick={copyLink}>{copied ? t('Nusxalandi') : t('Nusxalash')}</Button>
-          <Button full onClick={() => invite && openTelegramLink(invite.link)}>{t('Ochish')}</Button>
+          <Button full onClick={sendLink}><Send size={17} className="shrink-0" aria-hidden="true" />{t('Yuborish')}</Button>
         </div>
+        <p className="mt-3 text-xs text-hint">{t('Telegramda {phone} bilan chat ochiladi. Ochilmasa, havolani nusxalab, SMS orqali yuboring.', { phone: formatPhone(invite?.phone ?? '') })}</p>
       </Sheet>
     </div>
   )
